@@ -47,6 +47,23 @@ export async function signInWithEmail(email: string, password: string) {
   return data;
 }
 
+export async function signInWithOAuthProvider(
+  provider: 'google' | 'facebook',
+  options?: {skipBrowserRedirect?: boolean}
+) {
+  const supabase = requireSupabase();
+  const redirectTo = `${window.location.origin}/home`;
+  const {data, error} = await supabase.auth.signInWithOAuth({
+    provider,
+    options: {
+      redirectTo,
+      skipBrowserRedirect: options?.skipBrowserRedirect ?? false,
+    },
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function signOut() {
   const supabase = requireSupabase();
   const {error} = await supabase.auth.signOut();

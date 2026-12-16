@@ -351,8 +351,12 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     async (email: string, password: string) => {
       const data = await authService.signInWithEmail(email, password);
       if (data.user) {
-        const prof = await profileService.getProfileById(data.user.id);
-        setProfile(prof);
+        try {
+          const prof = await profileService.getProfileById(data.user.id);
+          setProfile(prof);
+        } catch {
+          setProfile(null);
+        }
       }
       showToast('success', 'Welcome back to PULSERA.');
     },
@@ -395,7 +399,11 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       avatarFile?: File | null;
     }) => {
       if (!authUser) throw new Error('Not authenticated');
-      let avatarUrl: string | null = profile?.avatar_url ?? null;
+      const oauthAvatar =
+        (authUser.user_metadata?.avatar_url as string | undefined) ||
+        (authUser.user_metadata?.picture as string | undefined) ||
+        null;
+      let avatarUrl: string | null = profile?.avatar_url ?? oauthAvatar;
       if (params.avatarFile) {
         avatarUrl = await storageService.uploadAthleteMedia(
           'avatars',

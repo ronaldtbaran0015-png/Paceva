@@ -5,6 +5,7 @@ import {BrandLogo} from '../components/BrandLogo';
 import {SetupGuideModal} from '../components/SetupGuideModal';
 import {useApp} from '../contexts/AppContext';
 
+
 export const WelcomePage: React.FC = () => {
   const {isSupabaseConfigured, enterDemoMode} = useApp();
   const navigate = useNavigate();
@@ -205,7 +206,7 @@ export const WelcomePage: React.FC = () => {
             <span>·</span>
             <span>MOVE. TRACK. CONNECT.</span>
           </div>
-          <span>Powered by Supabase Auth, PostgreSQL, Storage &amp; Realtime</span>
+          <span>© {new Date().getFullYear()} PULSERA</span>
         </div>
       </footer>
 

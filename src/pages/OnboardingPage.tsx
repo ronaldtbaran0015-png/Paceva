@@ -18,8 +18,19 @@ export const OnboardingPage: React.FC = () => {
   const {authUser, profile, completeOnboarding} = useApp();
   const navigate = useNavigate();
 
-  const metaName = (authUser?.user_metadata?.full_name as string | undefined) ?? '';
-  const metaUsername = (authUser?.user_metadata?.username as string | undefined) ?? '';
+  const metaName =
+    (authUser?.user_metadata?.full_name as string | undefined) ||
+    (authUser?.user_metadata?.name as string | undefined) ||
+    '';
+  const emailPrefix = authUser?.email
+    ? authUser.email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase()
+    : '';
+  const metaUsername =
+    (authUser?.user_metadata?.username as string | undefined) || emailPrefix;
+  const metaAvatar =
+    (authUser?.user_metadata?.avatar_url as string | undefined) ||
+    (authUser?.user_metadata?.picture as string | undefined) ||
+    null;
 
   const [fullName, setFullName] = useState(profile?.full_name || metaName);
   const [username, setUsername] = useState(profile?.username || metaUsername);
@@ -29,7 +40,7 @@ export const OnboardingPage: React.FC = () => {
     profile?.preferred_activities?.length ? profile.preferred_activities : ['running']
   );
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(metaAvatar);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
