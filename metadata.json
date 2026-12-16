@@ -1,0 +1,6 @@
+{
+  "name": "PULSERA",
+  "description": "PULSERA — Move. Track. Connect. A full-stack fitness social network for GPS activity tracking, route discovery, challenges, and athlete community.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
