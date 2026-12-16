@@ -1,20 +1,24 @@
-import React, {useMemo, useState} from 'react';
-import {Link} from 'react-router-dom';
-import {ArrowRight, CircleDot, UserPlus, UserCheck} from 'lucide-react';
-import {useApp} from '../contexts/AppContext';
-import {Avatar} from '../components/Avatar';
-import {ActivityCard} from '../components/ActivityCard';
-import {WeeklyVolumeChart} from '../components/WeeklyVolumeChart';
-import {formatDistanceKm, formatDurationHuman} from '../utils/format';
+import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, CircleDot, Clock, UserPlus, UserCheck, Target } from 'lucide-react';
+import { useApp } from '../contexts/AppContext';
+import { Avatar } from '../components/Avatar';
+import { ActivityCard } from '../components/ActivityCard';
+import { WeeklyVolumeChart } from '../components/WeeklyVolumeChart';
+import { formatDistanceKm, formatDurationHuman } from '../utils/format';
 
 export const HomePage: React.FC = () => {
   const {
     profile,
+    userSettings,
     activities,
     loadingActivities,
     followingIds,
+    outgoingFollowRequestIds,
     suggestedAthletes,
-    toggleFollow,
+    followOrRequest,
+    requestUnfollow,
+    cancelFollowRequestAction,
   } = useApp();
 
   const [feedScope, setFeedScope] = useState<'following' | 'all'>('following');
@@ -39,6 +43,26 @@ export const HomePage: React.FC = () => {
       recentActivities: recent,
     };
   }, [myActivities]);
+
+  const distanceGoalPct = useMemo(() => {
+    if (!userSettings.weekly_distance_goal_meters) return 0;
+    return Math.min(
+      Math.round(
+        (weeklyStats.distanceMeters / userSettings.weekly_distance_goal_meters) * 100
+      ),
+      100
+    );
+  }, [weeklyStats.distanceMeters, userSettings.weekly_distance_goal_meters]);
+
+  const durationGoalPct = useMemo(() => {
+    if (!userSettings.weekly_duration_goal_seconds) return 0;
+    return Math.min(
+      Math.round(
+        (weeklyStats.durationSeconds / userSettings.weekly_duration_goal_seconds) * 100
+      ),
+      100
+    );
+  }, [weeklyStats.durationSeconds, userSettings.weekly_duration_goal_seconds]);
 
   const visibleActivities = useMemo(() => {
     if (feedScope === 'all' || !profile) return activities;
@@ -71,14 +95,14 @@ export const HomePage: React.FC = () => {
             </Link>
           )}
           <div>
-            <p className="text-xs font-medium text-zinc-500">
-              {new Date().toLocaleDateString('en-US', {
+            <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              {new Date().toLocaleDateString(undefined, {
                 weekday: 'long',
                 month: 'short',
                 day: 'numeric',
               })}
             </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-zinc-950 leading-none mt-0.5">
+            <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-zinc-950 dark:text-white leading-none mt-0.5">
               {greeting}, {firstName}
             </h1>
           </div>
@@ -97,12 +121,14 @@ export const HomePage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left / Main Feed Column */}
         <div className="lg:col-span-8 space-y-5">
-          {/* Weekly Summary Card */}
-          <section className="bg-white rounded-2xl border border-zinc-200 p-5">
+          {/* Weekly Summary & Goals Card */}
+          <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-bold text-zinc-950">This Week</h2>
-                <p className="text-xs text-zinc-500">Last 7 days training volume</p>
+                <h2 className="text-sm font-bold text-zinc-950 dark:text-white">This Week</h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Last 7 days training volume &amp; weekly goals
+                </p>
               </div>
               <Link
                 to="/profile"
@@ -113,40 +139,97 @@ export const HomePage: React.FC = () => {
               </Link>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-4 pb-4 border-b border-zinc-100">
+            <div className="mt-4 grid grid-cols-3 gap-4 pb-4 border-b border-zinc-100 dark:border-zinc-800">
               <div>
-                <p className="text-xs text-zinc-500">Distance</p>
-                <p className="font-mono-num text-xl sm:text-2xl font-bold text-zinc-950 mt-0.5">
-                  {formatDistanceKm(weeklyStats.distanceMeters, 1)}
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">Distance</p>
+                <p className="font-mono-num text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white mt-0.5">
+                  {formatDistanceKm(
+                    weeklyStats.distanceMeters,
+                    1,
+                    userSettings.distance_unit
+                  )}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-zinc-500">Workout Time</p>
-                <p className="font-mono-num text-xl sm:text-2xl font-bold text-zinc-950 mt-0.5">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">Workout Time</p>
+                <p className="font-mono-num text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white mt-0.5">
                   {formatDurationHuman(weeklyStats.durationSeconds)}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-zinc-500">Activities</p>
-                <p className="font-mono-num text-xl sm:text-2xl font-bold text-zinc-950 mt-0.5">
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">Activities</p>
+                <p className="font-mono-num text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white mt-0.5">
                   {weeklyStats.count}
                 </p>
               </div>
             </div>
+
+            {/* Weekly Goals Progress Bars */}
+            {(userSettings.weekly_distance_goal_meters > 0 ||
+              userSettings.weekly_duration_goal_seconds > 0) && (
+              <div className="py-4 border-b border-zinc-100 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {userSettings.weekly_distance_goal_meters > 0 && (
+                  <div>
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="inline-flex items-center gap-1 font-semibold text-zinc-700 dark:text-zinc-300">
+                        <Target className="w-3.5 h-3.5 text-[#FC4C02]" />
+                        Distance Goal (
+                        {formatDistanceKm(
+                          userSettings.weekly_distance_goal_meters,
+                          0,
+                          userSettings.distance_unit
+                        )}
+                        )
+                      </span>
+                      <span className="font-mono-num font-bold text-[#FC4C02]">
+                        {distanceGoalPct}%
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#FC4C02] transition-all"
+                        style={{ width: `${distanceGoalPct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {userSettings.weekly_duration_goal_seconds > 0 && (
+                  <div>
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="inline-flex items-center gap-1 font-semibold text-zinc-700 dark:text-zinc-300">
+                        <Clock className="w-3.5 h-3.5 text-[#FC4C02]" />
+                        Time Goal (
+                        {formatDurationHuman(userSettings.weekly_duration_goal_seconds)})
+                      </span>
+                      <span className="font-mono-num font-bold text-[#FC4C02]">
+                        {durationGoalPct}%
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-emerald-600 transition-all"
+                        style={{ width: `${durationGoalPct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <WeeklyVolumeChart activities={myActivities} />
           </section>
 
           {/* Feed Filter Segmented Bar */}
           <div className="flex items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-1 p-1 bg-zinc-200/70 rounded-xl">
+            <div className="inline-flex items-center gap-1 p-1 bg-zinc-200/70 dark:bg-zinc-800 rounded-xl">
               <button
                 type="button"
                 onClick={() => setFeedScope('following')}
                 className={`min-h-[38px] px-4 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                   feedScope === 'following'
-                    ? 'bg-white text-zinc-950 shadow-xs'
-                    : 'text-zinc-600 hover:text-zinc-950'
+                    ? 'bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white shadow-xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
                 }`}
               >
                 Following
@@ -156,14 +239,14 @@ export const HomePage: React.FC = () => {
                 onClick={() => setFeedScope('all')}
                 className={`min-h-[38px] px-4 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                   feedScope === 'all'
-                    ? 'bg-white text-zinc-950 shadow-xs'
-                    : 'text-zinc-600 hover:text-zinc-950'
+                    ? 'bg-white dark:bg-zinc-950 text-zinc-950 dark:text-white shadow-xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
                 }`}
               >
                 All Athletes
               </button>
             </div>
-            <span className="text-xs text-zinc-500 font-mono-num">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono-num">
               {visibleActivities.length} activities
             </span>
           </div>
@@ -174,25 +257,25 @@ export const HomePage: React.FC = () => {
               {[1, 2].map((i) => (
                 <div
                   key={i}
-                  className="bg-white rounded-2xl border border-zinc-200 p-5 space-y-4 animate-pulse"
+                  className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 animate-pulse"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-full bg-zinc-200" />
+                    <div className="w-11 h-11 rounded-full bg-zinc-200 dark:bg-zinc-800" />
                     <div className="space-y-1.5 flex-1">
-                      <div className="h-3.5 w-32 bg-zinc-200 rounded" />
-                      <div className="h-3 w-24 bg-zinc-100 rounded" />
+                      <div className="h-3.5 w-32 bg-zinc-200 dark:bg-zinc-800 rounded" />
+                      <div className="h-3 w-24 bg-zinc-100 dark:bg-zinc-800 rounded" />
                     </div>
                   </div>
-                  <div className="h-44 bg-zinc-100 rounded-xl" />
+                  <div className="h-44 bg-zinc-100 dark:bg-zinc-800 rounded-xl" />
                 </div>
               ))}
             </div>
           ) : visibleActivities.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center">
-              <h3 className="font-display text-2xl font-bold text-zinc-950">
+            <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-8 text-center">
+              <h3 className="font-display text-2xl font-bold text-zinc-950 dark:text-white">
                 Your feed is waiting
               </h3>
-              <p className="mt-2 text-sm text-zinc-600 max-w-md mx-auto">
+              <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400 max-w-md mx-auto">
                 Record your first GPS workout or follow athletes from the community to see their sessions here.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-3">
@@ -205,7 +288,7 @@ export const HomePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setFeedScope('all')}
-                  className="min-h-[44px] px-5 rounded-xl bg-zinc-100 text-zinc-900 text-sm font-semibold inline-flex items-center"
+                  className="min-h-[44px] px-5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-semibold inline-flex items-center"
                 >
                   Browse All Athletes
                 </button>
@@ -222,9 +305,11 @@ export const HomePage: React.FC = () => {
 
         {/* Right Column: Suggested Athletes */}
         <aside className="lg:col-span-4 space-y-5">
-          <div className="bg-white rounded-2xl border border-zinc-200 p-5">
+          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-bold text-zinc-950">Suggested Athletes</h2>
+              <h2 className="text-sm font-bold text-zinc-950 dark:text-white">
+                Suggested Athletes
+              </h2>
               <Link
                 to="/explore"
                 className="text-xs font-semibold text-[#FC4C02] hover:underline"
@@ -234,13 +319,14 @@ export const HomePage: React.FC = () => {
             </div>
 
             {suggestedAthletes.length === 0 ? (
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 No additional athletes to suggest right now.
               </p>
             ) : (
-              <div className="divide-y divide-zinc-100">
+              <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
                 {suggestedAthletes.slice(0, 5).map((athlete) => {
                   const isFollowing = followingIds.includes(athlete.id);
+                  const isRequested = outgoingFollowRequestIds.includes(athlete.id);
                   return (
                     <div
                       key={athlete.id}
@@ -256,36 +342,49 @@ export const HomePage: React.FC = () => {
                           size="sm"
                         />
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-zinc-950 truncate group-hover:text-[#FC4C02]">
+                          <p className="text-xs font-semibold text-zinc-950 dark:text-white truncate group-hover:text-[#FC4C02]">
                             {athlete.full_name || athlete.username}
                           </p>
-                          <p className="text-[11px] text-zinc-500 truncate">
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
                             {athlete.location || `@${athlete.username}`}
                           </p>
                         </div>
                       </Link>
 
-                      <button
-                        type="button"
-                        onClick={() => void toggleFollow(athlete.id)}
-                        className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0 ${
-                          isFollowing
-                            ? 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200'
-                            : 'bg-zinc-950 text-white hover:bg-zinc-800'
-                        }`}
-                      >
-                        {isFollowing ? (
-                          <>
-                            <UserCheck className="w-3.5 h-3.5" />
-                            <span>Following</span>
-                          </>
-                        ) : (
-                          <>
-                            <UserPlus className="w-3.5 h-3.5" />
-                            <span>Follow</span>
-                          </>
-                        )}
-                      </button>
+                      {isFollowing ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            requestUnfollow({
+                              id: athlete.id,
+                              username: athlete.username,
+                              full_name: athlete.full_name,
+                            })
+                          }
+                          className="min-h-[36px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors shrink-0"
+                        >
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>Following</span>
+                        </button>
+                      ) : isRequested ? (
+                        <button
+                          type="button"
+                          onClick={() => void cancelFollowRequestAction(athlete.id)}
+                          className="min-h-[36px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 shrink-0"
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Requested</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void followOrRequest(athlete.id)}
+                          className="min-h-[36px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 bg-zinc-950 dark:bg-[#FC4C02] text-white hover:bg-zinc-800 dark:hover:bg-[#E04402] transition-colors shrink-0"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" />
+                          <span>Follow</span>
+                        </button>
+                      )}
                     </div>
                   );
                 })}

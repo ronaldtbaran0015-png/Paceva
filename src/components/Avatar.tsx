@@ -39,7 +39,7 @@ export const Avatar: React.FC<AvatarProps> = ({
         alt={name}
         referrerPolicy="no-referrer"
         onError={() => setImgError(true)}
-        className={`${sizeMap[size]} rounded-full object-cover bg-zinc-100 border border-zinc-200 shrink-0 ${className}`}
+        className={`${sizeMap[size]} rounded-full object-cover bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 shrink-0 ${className}`}
       />
     );
   }
@@ -47,7 +47,7 @@ export const Avatar: React.FC<AvatarProps> = ({
   return (
     <div
       aria-label={name}
-      className={`${sizeMap[size]} rounded-full bg-zinc-900 text-white font-semibold flex items-center justify-center shrink-0 select-none ${className}`}
+      className={`${sizeMap[size]} rounded-full bg-zinc-900 dark:bg-zinc-800 text-white font-semibold flex items-center justify-center shrink-0 select-none ${className}`}
     >
       {initials}
     </div>

@@ -1,13 +1,14 @@
-import React, {useState} from 'react';
-import {Link, useNavigate} from 'react-router-dom';
-import {ArrowLeft, ExternalLink, Eye, EyeOff, Loader2} from 'lucide-react';
-import {BrandLogo} from '../components/BrandLogo';
-import {useApp} from '../contexts/AppContext';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, ExternalLink, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { BrandLogo } from '../components/BrandLogo';
+import { SetupGuideModal } from '../components/SetupGuideModal';
+import { useApp } from '../contexts/AppContext';
 import * as authService from '../services/supabase/auth';
-import {extractErrorMessage} from '../utils/format';
+import { extractErrorMessage } from '../utils/format';
 
 export const LoginPage: React.FC = () => {
-  const {signIn, isSupabaseConfigured, enterDemoMode} = useApp();
+  const { signIn, isSupabaseConfigured } = useApp();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -35,28 +36,23 @@ export const LoginPage: React.FC = () => {
   return (
     <AuthShell title="Sign in to PULSERA" subtitle="Continue tracking your routes and training.">
       {!isSupabaseConfigured ? (
-        <SupabaseMissingNotice
-          onDemo={() => {
-            enterDemoMode();
-            navigate('/home');
-          }}
-        />
+        <SupabaseMissingNotice />
       ) : (
         <div className="space-y-5">
           <SocialAuthButtons onError={setError} />
 
           <div className="relative flex items-center">
-            <div className="flex-1 border-t border-zinc-200" />
+            <div className="flex-1 border-t border-zinc-200 dark:border-zinc-700" />
             <span className="px-3 text-[11px] font-medium text-zinc-400">
               or continue with email
             </span>
-            <div className="flex-1 border-t border-zinc-200" />
+            <div className="flex-1 border-t border-zinc-200 dark:border-zinc-700" />
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && <FormError message={error} />}
             <div>
-              <label htmlFor="login-email" className="block text-xs font-semibold text-zinc-700 mb-1.5">
+              <label htmlFor="login-email" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Email address
               </label>
               <input
@@ -67,13 +63,13 @@ export const LoginPage: React.FC = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="athlete@pulsera.app"
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 text-sm focus:outline-none focus:border-[#FC4C02]"
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-none focus:border-[#FC4C02]"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="login-password" className="text-xs font-semibold text-zinc-700">
+                <label htmlFor="login-password" className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                   Password
                 </label>
                 <Link to="/forgot-password" className="text-xs font-medium text-[#FC4C02] hover:underline">
@@ -99,7 +95,7 @@ export const LoginPage: React.FC = () => {
               <span>{loading ? 'Signing in...' : 'Sign In'}</span>
             </button>
 
-            <p className="text-center text-xs text-zinc-600 pt-1">
+            <p className="text-center text-xs text-zinc-600 dark:text-zinc-400 pt-1">
               New to PULSERA?{' '}
               <Link to="/signup" className="font-semibold text-[#FC4C02] hover:underline">
                 Create an account
@@ -113,7 +109,7 @@ export const LoginPage: React.FC = () => {
 };
 
 export const SignUpPage: React.FC = () => {
-  const {signUp, isSupabaseConfigured, enterDemoMode} = useApp();
+  const { signUp, isSupabaseConfigured } = useApp();
   const navigate = useNavigate();
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
@@ -161,22 +157,20 @@ export const SignUpPage: React.FC = () => {
   };
 
   return (
-    <AuthShell title="Create your athlete account" subtitle="Start logging GPS workouts and connecting with athletes.">
+    <AuthShell
+      title="Create your athlete account"
+      subtitle="Start logging GPS workouts and connecting with athletes."
+    >
       {!isSupabaseConfigured ? (
-        <SupabaseMissingNotice
-          onDemo={() => {
-            enterDemoMode();
-            navigate('/home');
-          }}
-        />
+        <SupabaseMissingNotice />
       ) : confirmMessage ? (
         <div className="space-y-4">
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900">
+          <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-sm text-emerald-900 dark:text-emerald-200">
             {confirmMessage}
           </div>
           <Link
             to="/login"
-            className="w-full min-h-[48px] rounded-xl bg-zinc-950 text-white text-sm font-semibold flex items-center justify-center"
+            className="w-full min-h-[48px] rounded-xl bg-zinc-950 dark:bg-[#FC4C02] text-white text-sm font-semibold flex items-center justify-center"
           >
             Go to Sign In
           </Link>
@@ -186,18 +180,18 @@ export const SignUpPage: React.FC = () => {
           <SocialAuthButtons onError={setError} />
 
           <div className="relative flex items-center">
-            <div className="flex-1 border-t border-zinc-200" />
+            <div className="flex-1 border-t border-zinc-200 dark:border-zinc-700" />
             <span className="px-3 text-[11px] font-medium text-zinc-400">
               or sign up with email
             </span>
-            <div className="flex-1 border-t border-zinc-200" />
+            <div className="flex-1 border-t border-zinc-200 dark:border-zinc-700" />
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && <FormError message={error} />}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="signup-name" className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                <label htmlFor="signup-name" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Full name
                 </label>
                 <input
@@ -206,12 +200,12 @@ export const SignUpPage: React.FC = () => {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Jordan Reyes"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 text-sm focus:outline-none focus:border-[#FC4C02]"
+                  placeholder="Alex Rivera"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-none focus:border-[#FC4C02]"
                 />
               </div>
               <div>
-                <label htmlFor="signup-username" className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                <label htmlFor="signup-username" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Username
                 </label>
                 <input
@@ -220,14 +214,14 @@ export const SignUpPage: React.FC = () => {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="jordan_reyes"
-                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 text-sm focus:outline-none focus:border-[#FC4C02]"
+                  placeholder="alex_rivera"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-none focus:border-[#FC4C02]"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="signup-email" className="block text-xs font-semibold text-zinc-700 mb-1.5">
+              <label htmlFor="signup-email" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Email address
               </label>
               <input
@@ -238,12 +232,12 @@ export const SignUpPage: React.FC = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="athlete@pulsera.app"
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 text-sm focus:outline-none focus:border-[#FC4C02]"
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-none focus:border-[#FC4C02]"
               />
             </div>
 
             <div>
-              <label htmlFor="signup-password" className="block text-xs font-semibold text-zinc-700 mb-1.5">
+              <label htmlFor="signup-password" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Password
               </label>
               <PasswordInput
@@ -266,7 +260,7 @@ export const SignUpPage: React.FC = () => {
               <span>{loading ? 'Creating account...' : 'Create Account'}</span>
             </button>
 
-            <p className="text-center text-xs text-zinc-600 pt-1">
+            <p className="text-center text-xs text-zinc-600 dark:text-zinc-400 pt-1">
               Already have an account?{' '}
               <Link to="/login" className="font-semibold text-[#FC4C02] hover:underline">
                 Sign In
@@ -280,7 +274,7 @@ export const SignUpPage: React.FC = () => {
 };
 
 export const ForgotPasswordPage: React.FC = () => {
-  const {isSupabaseConfigured} = useApp();
+  const { isSupabaseConfigured } = useApp();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
@@ -303,15 +297,15 @@ export const ForgotPasswordPage: React.FC = () => {
   return (
     <AuthShell title="Reset your password" subtitle="Enter your email and we will send a recovery link.">
       {!isSupabaseConfigured ? (
-        <FormError message="Supabase is not configured in this environment." />
+        <SupabaseMissingNotice />
       ) : sent ? (
         <div className="space-y-4">
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900">
+          <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-sm text-emerald-900 dark:text-emerald-200">
             Recovery instructions sent to <span className="font-semibold">{email}</span>.
           </div>
           <Link
             to="/login"
-            className="w-full min-h-[48px] rounded-xl bg-zinc-950 text-white text-sm font-semibold flex items-center justify-center"
+            className="w-full min-h-[48px] rounded-xl bg-zinc-950 dark:bg-[#FC4C02] text-white text-sm font-semibold flex items-center justify-center"
           >
             Back to Sign In
           </Link>
@@ -320,7 +314,7 @@ export const ForgotPasswordPage: React.FC = () => {
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && <FormError message={error} />}
           <div>
-            <label htmlFor="reset-email" className="block text-xs font-semibold text-zinc-700 mb-1.5">
+            <label htmlFor="reset-email" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
               Email address
             </label>
             <input
@@ -330,7 +324,7 @@ export const ForgotPasswordPage: React.FC = () => {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="athlete@pulsera.app"
-              className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 text-sm focus:outline-none focus:border-[#FC4C02]"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-none focus:border-[#FC4C02]"
             />
           </div>
           <button
@@ -348,7 +342,7 @@ export const ForgotPasswordPage: React.FC = () => {
 };
 
 export const ResetPasswordPage: React.FC = () => {
-  const {showToast} = useApp();
+  const { showToast } = useApp();
   const navigate = useNavigate();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -383,7 +377,7 @@ export const ResetPasswordPage: React.FC = () => {
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <FormError message={error} />}
         <div>
-          <label htmlFor="new-pw" className="block text-xs font-semibold text-zinc-700 mb-1.5">
+          <label htmlFor="new-pw" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
             New password
           </label>
           <PasswordInput
@@ -396,7 +390,7 @@ export const ResetPasswordPage: React.FC = () => {
           />
         </div>
         <div>
-          <label htmlFor="confirm-pw" className="block text-xs font-semibold text-zinc-700 mb-1.5">
+          <label htmlFor="confirm-pw" className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
             Confirm password
           </label>
           <PasswordInput
@@ -453,12 +447,12 @@ const PasswordInput: React.FC<PasswordInputProps> = ({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl border border-zinc-300 text-sm focus:outline-none focus:border-[#FC4C02]"
+        className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-none focus:border-[#FC4C02]"
       />
       <button
         type="button"
         onClick={() => setVisible((prev) => !prev)}
-        className="absolute right-0 top-0 bottom-0 w-11 flex items-center justify-center text-zinc-500 hover:text-zinc-900 rounded-r-xl"
+        className="absolute right-0 top-0 bottom-0 w-11 flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white rounded-r-xl"
         aria-label={visible ? 'Hide password' : 'Show password'}
       >
         {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -467,7 +461,7 @@ const PasswordInput: React.FC<PasswordInputProps> = ({
   );
 };
 
-const SocialAuthButtons: React.FC<{onError: (msg: string) => void}> = ({onError}) => {
+const SocialAuthButtons: React.FC<{ onError: (msg: string) => void }> = ({ onError }) => {
   const [loadingProvider, setLoadingProvider] = useState<'google' | 'facebook' | null>(null);
   const [iframeAuthUrl, setIframeAuthUrl] = useState<{
     provider: 'Google' | 'Facebook';
@@ -508,7 +502,7 @@ const SocialAuthButtons: React.FC<{onError: (msg: string) => void}> = ({onError}
         type="button"
         disabled={loadingProvider !== null}
         onClick={() => void handleOAuth('google')}
-        className="w-full min-h-[46px] px-4 rounded-xl bg-white border border-zinc-300 text-zinc-900 text-sm font-semibold hover:bg-zinc-50 transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60"
+        className="w-full min-h-[46px] px-4 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 text-sm font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors flex items-center justify-center gap-2.5 disabled:opacity-60"
       >
         {loadingProvider === 'google' ? (
           <Loader2 className="w-4 h-4 animate-spin text-zinc-600" />
@@ -552,7 +546,7 @@ const SocialAuthButtons: React.FC<{onError: (msg: string) => void}> = ({onError}
       </button>
 
       {iframeAuthUrl && (
-        <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-700 space-y-2">
+        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-700 dark:text-zinc-200 space-y-2">
           <p className="leading-relaxed">
             {iframeAuthUrl.provider} sign-in cannot open inside the preview iframe. Continue in a new browser tab:
           </p>
@@ -571,12 +565,12 @@ const SocialAuthButtons: React.FC<{onError: (msg: string) => void}> = ({onError}
   );
 };
 
-const AuthShell: React.FC<{title: string; subtitle: string; children: React.ReactNode}> = ({
+const AuthShell: React.FC<{ title: string; subtitle: string; children: React.ReactNode }> = ({
   title,
   subtitle,
   children,
 }) => (
-  <div className="min-h-screen bg-[#FAFAFA] flex flex-col justify-center px-4 py-10">
+  <div className="min-h-screen bg-[#FAFAFA] dark:bg-zinc-950 flex flex-col justify-center px-4 py-10">
     <div className="max-w-md w-full mx-auto">
       <div className="mb-6 flex items-center justify-between">
         <Link to="/" aria-label="PULSERA">
@@ -584,39 +578,43 @@ const AuthShell: React.FC<{title: string; subtitle: string; children: React.Reac
         </Link>
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-950"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back</span>
         </Link>
       </div>
-      <div className="bg-white rounded-2xl border border-zinc-200 p-6 sm:p-8 shadow-xs">
-        <h1 className="font-display text-3xl font-bold text-zinc-950">{title}</h1>
-        <p className="mt-1.5 text-sm text-zinc-600">{subtitle}</p>
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 sm:p-8 shadow-xs">
+        <h1 className="font-display text-3xl font-bold text-zinc-950 dark:text-white">{title}</h1>
+        <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">{subtitle}</p>
         <div className="mt-6">{children}</div>
       </div>
     </div>
   </div>
 );
 
-const FormError: React.FC<{message: string}> = ({message}) => (
-  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-800">
+const FormError: React.FC<{ message: string }> = ({ message }) => (
+  <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-xs font-medium text-red-800 dark:text-red-200">
     {message}
   </div>
 );
 
-const SupabaseMissingNotice: React.FC<{onDemo: () => void}> = ({onDemo}) => (
-  <div className="space-y-4">
-    <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 text-sm text-zinc-700 leading-relaxed">
-      Live Supabase authentication requires <code className="font-mono text-xs">VITE_SUPABASE_URL</code> and{' '}
-      <code className="font-mono text-xs">VITE_SUPABASE_ANON_KEY</code>.
+const SupabaseMissingNotice: React.FC = () => {
+  const [setupOpen, setSetupOpen] = useState(false);
+  return (
+    <div className="space-y-4">
+      <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed">
+        Live Supabase authentication requires <code className="font-mono text-xs">VITE_SUPABASE_URL</code> and{' '}
+        <code className="font-mono text-xs">VITE_SUPABASE_ANON_KEY</code>.
+      </div>
+      <button
+        type="button"
+        onClick={() => setSetupOpen(true)}
+        className="w-full min-h-[48px] rounded-xl bg-[#FC4C02] text-white text-sm font-semibold hover:bg-[#E04402] transition-colors"
+      >
+        View Setup Instructions
+      </button>
+      <SetupGuideModal open={setupOpen} onClose={() => setSetupOpen(false)} />
     </div>
-    <button
-      type="button"
-      onClick={onDemo}
-      className="w-full min-h-[48px] rounded-xl bg-[#FC4C02] text-white text-sm font-semibold hover:bg-[#E04402] transition-colors"
-    >
-      Continue in Interactive Demo Mode
-    </button>
-  </div>
-);
+  );
+};

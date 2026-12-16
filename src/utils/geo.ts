@@ -1,4 +1,4 @@
-import {ActivityType, RoutePoint} from '../types/database';
+import { ActivityType, RouteDifficulty, RoutePoint } from '../types/database';
 
 const EARTH_RADIUS_METERS = 6371000;
 
@@ -36,7 +36,7 @@ export function isValidCoordinate(lat: number, lng: number): boolean {
 
 /**
  * Filters GPS noise: rejects poor accuracy (> 65m), duplicate points (< 2.5m),
- * and impossible teleport spikes (> 45 m/s unless cycling/valid).
+ * and impossible teleport spikes (> 35 m/s cycling or > 14 m/s foot).
  */
 export function shouldAcceptGpsPoint(
   prevPoint: RoutePoint | null,
@@ -45,34 +45,76 @@ export function shouldAcceptGpsPoint(
   accuracy: number | null,
   timestampMs: number,
   activityType: ActivityType
-): {accept: boolean; distanceDelta: number; reason?: string} {
+): { accept: boolean; distanceDelta: number; reason?: string } {
   if (!isValidCoordinate(nextLat, nextLng)) {
-    return {accept: false, distanceDelta: 0, reason: 'invalid_coordinates'};
+    return { accept: false, distanceDelta: 0, reason: 'invalid_coordinates' };
   }
 
   if (accuracy !== null && accuracy > 65) {
-    return {accept: false, distanceDelta: 0, reason: 'poor_accuracy'};
+    return { accept: false, distanceDelta: 0, reason: 'poor_accuracy' };
   }
 
   if (!prevPoint) {
-    return {accept: true, distanceDelta: 0};
+    return { accept: true, distanceDelta: 0 };
   }
 
   const dist = haversineDistance(prevPoint.lat, prevPoint.lng, nextLat, nextLng);
   if (dist < 2.5) {
-    return {accept: false, distanceDelta: 0, reason: 'duplicate_point'};
+    return { accept: false, distanceDelta: 0, reason: 'duplicate_point' };
   }
 
   const prevTime = new Date(prevPoint.timestamp).getTime();
   const dtSeconds = Math.max((timestampMs - prevTime) / 1000, 0.5);
   const impliedSpeedMps = dist / dtSeconds;
-  const maxSpeedMps = activityType === 'cycling' ? 35 : 14; // ~126 km/h bike, ~50 km/h run
+  const maxSpeedMps = activityType === 'cycling' ? 35 : 14;
 
   if (impliedSpeedMps > maxSpeedMps && dtSeconds < 10) {
-    return {accept: false, distanceDelta: 0, reason: 'gps_spike'};
+    return { accept: false, distanceDelta: 0, reason: 'gps_spike' };
   }
 
-  return {accept: true, distanceDelta: dist};
+  return { accept: true, distanceDelta: dist };
+}
+
+/**
+ * Applies a home location privacy zone by trimming route points near the
+ * start and finish points within `radiusMeters` for non-owners.
+ */
+export function applyHomePrivacyZone(
+  points: RoutePoint[],
+  radiusMeters: number | undefined | null,
+  isOwner: boolean
+): RoutePoint[] {
+  if (isOwner || !radiusMeters || radiusMeters <= 0 || points.length < 4) {
+    return points;
+  }
+
+  const origin = points[0];
+  const destination = points[points.length - 1];
+
+  let startIdx = 0;
+  while (
+    startIdx < points.length - 2 &&
+    haversineDistance(origin.lat, origin.lng, points[startIdx].lat, points[startIdx].lng) <
+      radiusMeters
+  ) {
+    startIdx++;
+  }
+
+  let endIdx = points.length - 1;
+  while (
+    endIdx > startIdx + 1 &&
+    haversineDistance(
+      destination.lat,
+      destination.lng,
+      points[endIdx].lat,
+      points[endIdx].lng
+    ) < radiusMeters
+  ) {
+    endIdx--;
+  }
+
+  const sliced = points.slice(startIdx, endIdx + 1);
+  return sliced.length >= 2 ? sliced : [];
 }
 
 /**
@@ -103,6 +145,64 @@ export function calculateElevationGain(points: RoutePoint[]): number {
 }
 
 /**
+ * Calculates total polyline distance in meters.
+ */
+export function calculateRouteDistance(points: RoutePoint[]): number {
+  if (points.length < 2) return 0;
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    total += haversineDistance(
+      points[i - 1].lat,
+      points[i - 1].lng,
+      points[i].lat,
+      points[i].lng
+    );
+  }
+  return total;
+}
+
+/**
+ * Estimates route difficulty from distance, elevation gain, and sport type.
+ */
+export function computeRouteDifficulty(
+  distanceMeters: number,
+  elevationGain: number,
+  activityType: ActivityType
+): RouteDifficulty {
+  const km = distanceMeters / 1000;
+  if (activityType === 'cycling') {
+    if (km >= 55 || elevationGain >= 700) return 'hard';
+    if (km >= 22 || elevationGain >= 250) return 'moderate';
+    return 'easy';
+  }
+  if (activityType === 'hiking') {
+    if (km >= 14 || elevationGain >= 550) return 'hard';
+    if (km >= 6 || elevationGain >= 200) return 'moderate';
+    return 'easy';
+  }
+  if (km >= 16 || elevationGain >= 260) return 'hard';
+  if (km >= 7 || elevationGain >= 90) return 'moderate';
+  return 'easy';
+}
+
+/**
+ * Estimates duration (seconds) for route discovery when no recorded duration exists.
+ */
+export function estimateDurationSeconds(
+  distanceMeters: number,
+  activityType: ActivityType
+): number {
+  const speedKmh: Record<ActivityType, number> = {
+    running: 10.0,
+    cycling: 23.0,
+    hiking: 4.5,
+    walking: 5.0,
+  };
+  const hours = distanceMeters / 1000 / speedKmh[activityType];
+  return Math.max(Math.round(hours * 3600), 60);
+}
+
+/**
  * Calculates average pace (minutes per kilometer) from distance & moving time.
  */
 export function calculatePaceMinPerKm(distanceMeters: number, seconds: number): number {
@@ -116,7 +216,7 @@ export function calculatePaceMinPerKm(distanceMeters: number, seconds: number): 
  */
 export function calculateSpeedKmh(distanceMeters: number, seconds: number): number {
   if (distanceMeters < 10 || seconds <= 0) return 0;
-  return (distanceMeters / 1000) / (seconds / 3600);
+  return distanceMeters / 1000 / (seconds / 3600);
 }
 
 /**

@@ -1,4 +1,4 @@
-import {requireSupabase} from './client';
+import { requireSupabase } from './client';
 import {
   Activity,
   ActivityPoint,
@@ -15,8 +15,9 @@ interface RawActivityRow extends Activity {
     full_name: string;
     avatar_url: string | null;
     location: string;
+    home_privacy_radius_meters?: 0 | 200 | 500 | 1000;
   } | null;
-  kudos: Array<{user_id: string}> | null;
+  kudos: Array<{ user_id: string }> | null;
   comments: Array<{
     id: string;
     activity_id: string;
@@ -55,6 +56,7 @@ function mapActivityRow(row: RawActivityRow, currentUserId?: string): ActivityWi
     id: row.id,
     user_id: row.user_id,
     title: row.title,
+    description: row.description ?? '',
     activity_type: row.activity_type,
     distance_meters: row.distance_meters,
     duration_seconds: row.duration_seconds,
@@ -68,6 +70,11 @@ function mapActivityRow(row: RawActivityRow, currentUserId?: string): ActivityWi
     end_time: row.end_time,
     route_geometry: Array.isArray(row.route_geometry) ? row.route_geometry : [],
     visibility: row.visibility,
+    is_hidden: row.is_hidden ?? false,
+    route_id: row.route_id ?? null,
+    start_latitude: row.start_latitude ?? null,
+    start_longitude: row.start_longitude ?? null,
+    location_name: row.location_name ?? null,
     created_at: row.created_at,
     athlete: row.profiles ?? {
       id: row.user_id,
@@ -75,6 +82,7 @@ function mapActivityRow(row: RawActivityRow, currentUserId?: string): ActivityWi
       full_name: 'PULSERA Athlete',
       avatar_url: null,
       location: '',
+      home_privacy_radius_meters: 0,
     },
     kudos_count: kudosArr.length,
     comments_count: mappedComments.length,
@@ -82,6 +90,21 @@ function mapActivityRow(row: RawActivityRow, currentUserId?: string): ActivityWi
     comments: mappedComments,
   };
 }
+
+const ACTIVITY_SELECT = `
+  *,
+  profiles:user_id (id, username, full_name, avatar_url, location, home_privacy_radius_meters),
+  kudos (user_id),
+  comments (
+    id,
+    activity_id,
+    user_id,
+    content,
+    created_at,
+    updated_at,
+    author:user_id (id, username, full_name, avatar_url)
+  )
+`;
 
 export async function fetchFeedActivities(params: {
   currentUserId: string;
@@ -96,7 +119,7 @@ export async function fetchFeedActivities(params: {
 
   let followingIds: string[] = [];
   if (params.filter === 'following') {
-    const {data: followRows, error: followError} = await supabase
+    const { data: followRows, error: followError } = await supabase
       .from('follows')
       .select('following_id')
       .eq('follower_id', params.currentUserId);
@@ -106,23 +129,9 @@ export async function fetchFeedActivities(params: {
 
   let query = supabase
     .from('activities')
-    .select(
-      `
-      *,
-      profiles:user_id (id, username, full_name, avatar_url, location),
-      kudos (user_id),
-      comments (
-        id,
-        activity_id,
-        user_id,
-        content,
-        created_at,
-        updated_at,
-        author:user_id (id, username, full_name, avatar_url)
-      )
-    `
-    )
-    .order('start_time', {ascending: false})
+    .select(ACTIVITY_SELECT)
+    .eq('is_hidden', false)
+    .order('start_time', { ascending: false })
     .range(offset, offset + limit - 1);
 
   if (params.filter === 'following') {
@@ -135,7 +144,7 @@ export async function fetchFeedActivities(params: {
     query = query.eq('activity_type', params.activityType);
   }
 
-  const {data, error} = await query;
+  const { data, error } = await query;
   if (error) throw error;
 
   return ((data ?? []) as unknown as RawActivityRow[]).map((row) =>
@@ -148,26 +157,11 @@ export async function fetchUserActivities(
   currentUserId?: string
 ): Promise<ActivityWithDetails[]> {
   const supabase = requireSupabase();
-  const {data, error} = await supabase
+  const { data, error } = await supabase
     .from('activities')
-    .select(
-      `
-      *,
-      profiles:user_id (id, username, full_name, avatar_url, location),
-      kudos (user_id),
-      comments (
-        id,
-        activity_id,
-        user_id,
-        content,
-        created_at,
-        updated_at,
-        author:user_id (id, username, full_name, avatar_url)
-      )
-    `
-    )
+    .select(ACTIVITY_SELECT)
     .eq('user_id', targetUserId)
-    .order('start_time', {ascending: false})
+    .order('start_time', { ascending: false })
     .limit(50);
 
   if (error) throw error;
@@ -179,38 +173,23 @@ export async function fetchUserActivities(
 export async function fetchActivityById(
   activityId: string,
   currentUserId?: string
-): Promise<{activity: ActivityWithDetails | null; points: ActivityPoint[]}> {
+): Promise<{ activity: ActivityWithDetails | null; points: ActivityPoint[] }> {
   const supabase = requireSupabase();
 
-  const {data, error} = await supabase
+  const { data, error } = await supabase
     .from('activities')
-    .select(
-      `
-      *,
-      profiles:user_id (id, username, full_name, avatar_url, location),
-      kudos (user_id),
-      comments (
-        id,
-        activity_id,
-        user_id,
-        content,
-        created_at,
-        updated_at,
-        author:user_id (id, username, full_name, avatar_url)
-      )
-    `
-    )
+    .select(ACTIVITY_SELECT)
     .eq('id', activityId)
     .maybeSingle();
 
   if (error) throw error;
-  if (!data) return {activity: null, points: []};
+  if (!data) return { activity: null, points: [] };
 
-  const {data: pointsData, error: pointsError} = await supabase
+  const { data: pointsData, error: pointsError } = await supabase
     .from('activity_points')
     .select('*')
     .eq('activity_id', activityId)
-    .order('sequence_number', {ascending: true});
+    .order('sequence_number', { ascending: true });
 
   if (pointsError) throw pointsError;
 
@@ -223,6 +202,7 @@ export async function fetchActivityById(
 export async function createActivityWithPoints(payload: {
   userId: string;
   title: string;
+  description?: string;
   activityType: ActivityType;
   distanceMeters: number;
   durationSeconds: number;
@@ -236,14 +216,18 @@ export async function createActivityWithPoints(payload: {
   endTime: string;
   routeGeometry: RoutePoint[];
   visibility: ActivityVisibility;
+  routeId?: string | null;
+  locationName?: string | null;
 }): Promise<ActivityWithDetails> {
   const supabase = requireSupabase();
+  const firstPt = payload.routeGeometry[0];
 
-  const {data: inserted, error} = await supabase
+  const { data: inserted, error } = await supabase
     .from('activities')
     .insert({
       user_id: payload.userId,
       title: payload.title.trim(),
+      description: payload.description?.trim() ?? '',
       activity_type: payload.activityType,
       distance_meters: payload.distanceMeters,
       duration_seconds: payload.durationSeconds,
@@ -257,23 +241,12 @@ export async function createActivityWithPoints(payload: {
       end_time: payload.endTime,
       route_geometry: payload.routeGeometry,
       visibility: payload.visibility,
+      route_id: payload.routeId ?? null,
+      start_latitude: firstPt?.lat ?? null,
+      start_longitude: firstPt?.lng ?? null,
+      location_name: payload.locationName ?? null,
     })
-    .select(
-      `
-      *,
-      profiles:user_id (id, username, full_name, avatar_url, location),
-      kudos (user_id),
-      comments (
-        id,
-        activity_id,
-        user_id,
-        content,
-        created_at,
-        updated_at,
-        author:user_id (id, username, full_name, avatar_url)
-      )
-    `
-    )
+    .select(ACTIVITY_SELECT)
     .single();
 
   if (error) throw error;
@@ -289,7 +262,7 @@ export async function createActivityWithPoints(payload: {
       sequence_number: idx,
     }));
 
-    const {error: ptsErr} = await supabase.from('activity_points').insert(pointRows);
+    const { error: ptsErr } = await supabase.from('activity_points').insert(pointRows);
     if (ptsErr) throw ptsErr;
   }
 
@@ -298,10 +271,15 @@ export async function createActivityWithPoints(payload: {
 
 export async function updateActivityDetails(
   activityId: string,
-  updates: {title?: string; visibility?: ActivityVisibility}
+  updates: {
+    title?: string;
+    description?: string;
+    visibility?: ActivityVisibility;
+    is_hidden?: boolean;
+  }
 ) {
   const supabase = requireSupabase();
-  const {data, error} = await supabase
+  const { data, error } = await supabase
     .from('activities')
     .update(updates)
     .eq('id', activityId)
@@ -314,6 +292,63 @@ export async function updateActivityDetails(
 
 export async function deleteActivity(activityId: string) {
   const supabase = requireSupabase();
-  const {error} = await supabase.from('activities').delete().eq('id', activityId);
+  const { error } = await supabase.from('activities').delete().eq('id', activityId);
   if (error) throw error;
+}
+
+export async function fetchSavedActivityIds(userId: string): Promise<string[]> {
+  const supabase = requireSupabase();
+  const { data, error } = await supabase
+    .from('saved_activities')
+    .select('activity_id')
+    .eq('user_id', userId);
+
+  if (error) {
+    if (error.code === '42P01') return [];
+    throw error;
+  }
+  return (data ?? []).map((row) => row.activity_id);
+}
+
+export async function toggleSaveActivity(
+  userId: string,
+  activityId: string,
+  currentlySaved: boolean
+): Promise<boolean> {
+  const supabase = requireSupabase();
+  if (currentlySaved) {
+    const { error } = await supabase
+      .from('saved_activities')
+      .delete()
+      .eq('user_id', userId)
+      .eq('activity_id', activityId);
+    if (error) throw error;
+    return false;
+  } else {
+    const { error } = await supabase.from('saved_activities').insert({
+      user_id: userId,
+      activity_id: activityId,
+    });
+    if (error) throw error;
+    return true;
+  }
+}
+
+export async function fetchSavedActivities(
+  userId: string
+): Promise<ActivityWithDetails[]> {
+  const supabase = requireSupabase();
+  const ids = await fetchSavedActivityIds(userId);
+  if (ids.length === 0) return [];
+
+  const { data, error } = await supabase
+    .from('activities')
+    .select(ACTIVITY_SELECT)
+    .in('id', ids)
+    .order('start_time', { ascending: false });
+
+  if (error) throw error;
+  return ((data ?? []) as unknown as RawActivityRow[]).map((row) =>
+    mapActivityRow(row, userId)
+  );
 }

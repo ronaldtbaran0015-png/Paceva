@@ -1,8 +1,11 @@
-import {requireSupabase} from './client';
+import { requireSupabase } from './client';
 import {
   Achievement,
   Challenge,
+  ChallengeActivityFilter,
+  ChallengeCadence,
   ChallengeParticipant,
+  ChallengeType,
   ChallengeWithDetails,
   UserAchievement,
 } from '../../types/database';
@@ -22,15 +25,15 @@ export async function fetchChallengesWithLeaderboards(
 ): Promise<ChallengeWithDetails[]> {
   const supabase = requireSupabase();
 
-  const {data: challengesData, error: challengesError} = await supabase
+  const { data: challengesData, error: challengesError } = await supabase
     .from('challenges')
     .select('*')
-    .order('end_date', {ascending: true});
+    .order('end_date', { ascending: true });
 
   if (challengesError) throw challengesError;
   const challenges = (challengesData ?? []) as Challenge[];
 
-  const {data: participantsData, error: participantsError} = await supabase
+  const { data: participantsData, error: participantsError } = await supabase
     .from('challenge_participants')
     .select(
       `
@@ -38,7 +41,7 @@ export async function fetchChallengesWithLeaderboards(
       profiles:user_id (id, username, full_name, avatar_url, location)
     `
     )
-    .order('progress', {ascending: false});
+    .order('progress', { ascending: false });
 
   if (participantsError) throw participantsError;
   const participants = (participantsData ?? []) as unknown as RawParticipantRow[];
@@ -66,10 +69,44 @@ export async function fetchChallengesWithLeaderboards(
   });
 }
 
+export async function createChallenge(payload: {
+  creatorId: string;
+  title: string;
+  description: string;
+  challengeType: ChallengeType;
+  cadence: ChallengeCadence;
+  targetValue: number;
+  activityType: ChallengeActivityFilter;
+  startDate: string;
+  endDate: string;
+}): Promise<Challenge> {
+  const supabase = requireSupabase();
+  const { data, error } = await supabase
+    .from('challenges')
+    .insert({
+      creator_id: payload.creatorId,
+      title: payload.title.trim(),
+      description: payload.description.trim(),
+      challenge_type: payload.challengeType,
+      cadence: payload.cadence,
+      target_value: payload.targetValue,
+      activity_type: payload.activityType,
+      start_date: payload.startDate,
+      end_date: payload.endDate,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw error;
+
+  // Automatically enroll creator (best-effort)
+  await supabase.rpc('join_challenge_and_sync', { p_challenge_id: data.id });
+  return data as Challenge;
+}
+
 export async function joinChallenge(challengeId: string) {
   const supabase = requireSupabase();
-  // Uses server-side SECURITY DEFINER RPC so progress is computed from verified activities
-  const {data, error} = await supabase.rpc('join_challenge_and_sync', {
+  const { data, error } = await supabase.rpc('join_challenge_and_sync', {
     p_challenge_id: challengeId,
   });
   if (error) throw error;
@@ -78,7 +115,7 @@ export async function joinChallenge(challengeId: string) {
 
 export async function leaveChallenge(challengeId: string, userId: string) {
   const supabase = requireSupabase();
-  const {error} = await supabase
+  const { error } = await supabase
     .from('challenge_participants')
     .delete()
     .eq('challenge_id', challengeId)
@@ -88,14 +125,14 @@ export async function leaveChallenge(challengeId: string, userId: string) {
 
 export async function fetchAllAchievements(): Promise<Achievement[]> {
   const supabase = requireSupabase();
-  const {data, error} = await supabase.from('achievements').select('*');
+  const { data, error } = await supabase.from('achievements').select('*');
   if (error) throw error;
   return (data ?? []) as Achievement[];
 }
 
 export async function fetchUserAchievements(userId: string): Promise<UserAchievement[]> {
   const supabase = requireSupabase();
-  const {data, error} = await supabase
+  const { data, error } = await supabase
     .from('user_achievements')
     .select(
       `
@@ -104,7 +141,7 @@ export async function fetchUserAchievements(userId: string): Promise<UserAchieve
     `
     )
     .eq('user_id', userId)
-    .order('earned_at', {ascending: false});
+    .order('earned_at', { ascending: false });
 
   if (error) throw error;
   return (data ?? []) as unknown as UserAchievement[];

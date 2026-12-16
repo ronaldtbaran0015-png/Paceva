@@ -1,21 +1,31 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import {Link, useNavigate, useParams} from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Bookmark,
   Edit3,
+  EyeOff,
   Flame,
   Heart,
+  MapPin,
   MessageSquare,
+  Route as RouteIcon,
   Share2,
+  Shield,
   Trash2,
 } from 'lucide-react';
-import {useApp} from '../contexts/AppContext';
-import {ActivityVisibility, ActivityWithDetails, CommentWithAuthor, RoutePoint} from '../types/database';
-import {RouteMap} from '../components/RouteMap';
-import {ElevationProfileChart} from '../components/WeeklyVolumeChart';
-import {Avatar} from '../components/Avatar';
-import {ConfirmDialog} from '../components/ConfirmDialog';
-import {computeKilometerSplits} from '../utils/geo';
+import { useApp } from '../contexts/AppContext';
+import {
+  ActivityVisibility,
+  ActivityWithDetails,
+  CommentWithAuthor,
+  RoutePoint,
+} from '../types/database';
+import { RouteMap } from '../components/RouteMap';
+import { ElevationProfileChart } from '../components/WeeklyVolumeChart';
+import { Avatar } from '../components/Avatar';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { applyHomePrivacyZone, computeKilometerSplits } from '../utils/geo';
 import {
   activityTypeLabel,
   extractErrorMessage,
@@ -32,14 +42,16 @@ import * as activityService from '../services/supabase/activities';
 import * as commentService from '../services/supabase/comments';
 
 export const ActivityDetailPage: React.FC = () => {
-  const {id} = useParams<{id: string}>();
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const {
     profile,
     activities,
-    isDemoMode,
+    userSettings,
+    savedActivityIds,
     isSupabaseConfigured,
     toggleKudo,
+    toggleSaveActivityAction,
     postComment,
     removeComment,
     editActivity,
@@ -57,28 +69,23 @@ export const ActivityDetailPage: React.FC = () => {
 
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
+  const [editDescription, setEditDescription] = useState('');
   const [editVisibility, setEditVisibility] = useState<ActivityVisibility>('public');
+  const [editHidden, setEditHidden] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
-
-    const fromCache = activities.find((a) => a.id === id) ?? null;
-
-    if (isDemoMode || !isSupabaseConfigured) {
-      setActivity(fromCache);
-      setRoutePoints(fromCache?.route_geometry ?? []);
-      setComments(fromCache?.comments ?? []);
-      setEditTitle(fromCache?.title ?? '');
-      setEditVisibility(fromCache?.visibility ?? 'public');
+    if (!id || !isSupabaseConfigured) {
       setLoading(false);
       return;
     }
 
+    const fromCache = activities.find((a) => a.id === id) ?? null;
     let cancelled = false;
     setLoading(true);
+
     Promise.all([
       activityService.fetchActivityById(id, profile?.id),
       commentService.fetchCommentsForActivity(id),
@@ -101,7 +108,9 @@ export const ActivityDetailPage: React.FC = () => {
         setComments(commentRows);
         if (resolved) {
           setEditTitle(resolved.title);
+          setEditDescription(resolved.description ?? '');
           setEditVisibility(resolved.visibility);
+          setEditHidden(Boolean(resolved.is_hidden));
         }
       })
       .catch((err) => {
@@ -116,10 +125,27 @@ export const ActivityDetailPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activities, id, isDemoMode, isSupabaseConfigured, profile?.id, showToast]);
+  }, [activities, id, isSupabaseConfigured, profile?.id, showToast]);
 
-  const splits = useMemo(() => computeKilometerSplits(routePoints), [routePoints]);
   const isOwner = Boolean(profile && activity && profile.id === activity.user_id);
+  const isSaved = activity ? savedActivityIds.includes(activity.id) : false;
+
+  const visiblePoints = useMemo(
+    () =>
+      applyHomePrivacyZone(
+        routePoints,
+        activity?.athlete.home_privacy_radius_meters,
+        isOwner
+      ),
+    [activity?.athlete.home_privacy_radius_meters, isOwner, routePoints]
+  );
+
+  const homePrivacyApplied =
+    !isOwner &&
+    (activity?.athlete.home_privacy_radius_meters ?? 0) > 0 &&
+    routePoints.length > visiblePoints.length;
+
+  const splits = useMemo(() => computeKilometerSplits(visiblePoints), [visiblePoints]);
 
   const handleToggleKudo = async () => {
     if (!activity) return;
@@ -159,10 +185,20 @@ export const ActivityDetailPage: React.FC = () => {
     try {
       await editActivity(activity.id, {
         title: editTitle.trim(),
+        description: editDescription.trim(),
         visibility: editVisibility,
+        is_hidden: editHidden,
       });
       setActivity((prev) =>
-        prev ? {...prev, title: editTitle.trim(), visibility: editVisibility} : null
+        prev
+          ? {
+              ...prev,
+              title: editTitle.trim(),
+              description: editDescription.trim(),
+              visibility: editVisibility,
+              is_hidden: editHidden,
+            }
+          : null
       );
       setEditing(false);
     } catch (err) {
@@ -196,23 +232,25 @@ export const ActivityDetailPage: React.FC = () => {
   if (loading) {
     return (
       <div className="space-y-4 animate-pulse">
-        <div className="h-8 w-40 bg-zinc-200 rounded-lg" />
-        <div className="h-72 bg-zinc-200 rounded-2xl" />
-        <div className="h-44 bg-zinc-100 rounded-2xl" />
+        <div className="h-8 w-40 bg-zinc-200 dark:bg-zinc-800 rounded-lg" />
+        <div className="h-72 bg-zinc-200 dark:bg-zinc-800 rounded-2xl" />
+        <div className="h-44 bg-zinc-100 dark:bg-zinc-800/70 rounded-2xl" />
       </div>
     );
   }
 
   if (!activity) {
     return (
-      <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center">
-        <h1 className="font-display text-2xl font-bold text-zinc-950">Activity not found</h1>
-        <p className="mt-2 text-sm text-zinc-600">
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-8 text-center">
+        <h1 className="font-display text-2xl font-bold text-zinc-950 dark:text-zinc-50">
+          Activity not found
+        </h1>
+        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
           This workout may have been removed or set to private.
         </p>
         <Link
           to="/home"
-          className="mt-5 min-h-[44px] px-5 rounded-xl bg-zinc-950 text-white text-sm font-semibold inline-flex items-center"
+          className="mt-5 min-h-[44px] px-5 rounded-xl bg-zinc-950 dark:bg-[#FC4C02] text-white text-sm font-semibold inline-flex items-center"
         >
           Back to Home Feed
         </Link>
@@ -224,20 +262,33 @@ export const ActivityDetailPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <Link
           to="/home"
-          className="min-h-[40px] inline-flex items-center gap-2 text-sm font-semibold text-zinc-600 hover:text-zinc-950"
+          className="min-h-[40px] inline-flex items-center gap-2 text-sm font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Feed</span>
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void toggleSaveActivityAction(activity.id)}
+            className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 ${
+              isSaved
+                ? 'bg-orange-50 dark:bg-orange-950/40 border-[#FC4C02]/40 text-[#FC4C02]'
+                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+            }`}
+          >
+            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-[#FC4C02]' : ''}`} />
+            <span>{isSaved ? 'Saved' : 'Save'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => void handleShare()}
-            className="min-h-[40px] px-3.5 rounded-xl bg-white border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 inline-flex items-center gap-1.5"
+            className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5"
           >
             <Share2 className="w-4 h-4" />
             <span>Share</span>
@@ -248,7 +299,7 @@ export const ActivityDetailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setEditing((prev) => !prev)}
-                className="min-h-[40px] px-3.5 rounded-xl bg-white border border-zinc-200 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 inline-flex items-center gap-1.5"
+                className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5"
               >
                 <Edit3 className="w-4 h-4" />
                 <span>Edit</span>
@@ -256,7 +307,7 @@ export const ActivityDetailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDeleteConfirmOpen(true)}
-                className="min-h-[40px] px-3.5 rounded-xl bg-white border border-red-200 text-xs font-semibold text-red-600 hover:bg-red-50 inline-flex items-center gap-1.5"
+                className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-900/60 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 inline-flex items-center gap-1.5"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>Delete</span>
@@ -267,51 +318,93 @@ export const ActivityDetailPage: React.FC = () => {
       </div>
 
       {/* Main Card */}
-      <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
-        {/* Athlete & Title */}
-        <div className="p-5 sm:p-6 border-b border-zinc-100">
-          <Link to={`/athlete/${activity.athlete.id}`} className="inline-flex items-center gap-3 group">
-            <Avatar
-              src={activity.athlete.avatar_url}
-              name={activity.athlete.full_name || activity.athlete.username}
-              size="md"
-            />
-            <div>
-              <p className="text-sm font-semibold text-zinc-950 group-hover:text-[#FC4C02]">
-                {activity.athlete.full_name || activity.athlete.username}
-              </p>
-              <p className="text-xs text-zinc-500">
-                {activityTypeLabel(activity.activity_type)} · {formatFullDateTime(activity.start_time)} ·{' '}
-                <span className="capitalize">{activity.visibility}</span>
-              </p>
-            </div>
-          </Link>
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-zinc-100 dark:border-zinc-800">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <Link
+              to={`/athlete/${activity.athlete.id}`}
+              className="inline-flex items-center gap-3 group"
+            >
+              <Avatar
+                src={activity.athlete.avatar_url}
+                name={activity.athlete.full_name || activity.athlete.username}
+                size="md"
+              />
+              <div>
+                <p className="text-sm font-semibold text-zinc-950 dark:text-zinc-100 group-hover:text-[#FC4C02]">
+                  {activity.athlete.full_name || activity.athlete.username}
+                </p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 flex flex-wrap items-center gap-1.5">
+                  <span>{activityTypeLabel(activity.activity_type)}</span>
+                  <span>·</span>
+                  <span>{formatFullDateTime(activity.start_time)}</span>
+                  <span>·</span>
+                  <span className="capitalize">{activity.visibility}</span>
+                  {activity.location_name && (
+                    <>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3" />
+                        {activity.location_name}
+                      </span>
+                    </>
+                  )}
+                </p>
+              </div>
+            </Link>
+
+            {activity.is_hidden && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Hidden from feed</span>
+              </span>
+            )}
+          </div>
 
           {editing ? (
-            <form onSubmit={handleSaveEdit} className="mt-4 p-4 rounded-xl bg-zinc-50 border border-zinc-200 space-y-3">
+            <form
+              onSubmit={handleSaveEdit}
+              className="mt-4 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3"
+            >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input
                   type="text"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
-                  className="sm:col-span-2 min-h-[42px] px-3 rounded-xl bg-white border border-zinc-300 text-sm"
+                  className="sm:col-span-2 min-h-[42px] px-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-sm text-zinc-950 dark:text-zinc-100"
                   required
                 />
                 <select
                   value={editVisibility}
                   onChange={(e) => setEditVisibility(e.target.value as ActivityVisibility)}
-                  className="min-h-[42px] px-3 rounded-xl bg-white border border-zinc-300 text-sm"
+                  className="min-h-[42px] px-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-sm text-zinc-950 dark:text-zinc-100"
                 >
                   <option value="public">Public</option>
                   <option value="followers">Followers</option>
                   <option value="private">Private</option>
                 </select>
               </div>
+              <textarea
+                rows={2}
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                placeholder="Workout notes or route highlights..."
+                className="w-full p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-sm text-zinc-950 dark:text-zinc-100"
+              />
+              <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editHidden}
+                  onChange={(e) => setEditHidden(e.target.checked)}
+                  className="w-4 h-4 accent-[#FC4C02]"
+                />
+                <span>Hide this activity from feeds &amp; other athletes</span>
+              </label>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="min-h-[38px] px-4 rounded-xl text-xs font-semibold text-zinc-700 bg-zinc-200"
+                  className="min-h-[38px] px-4 rounded-xl text-xs font-semibold text-zinc-700 dark:text-zinc-200 bg-zinc-200 dark:bg-zinc-800"
                 >
                   Cancel
                 </button>
@@ -325,52 +418,70 @@ export const ActivityDetailPage: React.FC = () => {
               </div>
             </form>
           ) : (
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-zinc-950 mt-4">
-              {activity.title}
-            </h1>
+            <>
+              <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-zinc-950 dark:text-zinc-50 mt-4">
+                {activity.title}
+              </h1>
+              {activity.description && (
+                <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300 max-w-3xl leading-relaxed">
+                  {activity.description}
+                </p>
+              )}
+              {activity.route_id && (
+                <Link
+                  to={`/route/${activity.route_id}`}
+                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#FC4C02] hover:underline"
+                >
+                  <RouteIcon className="w-3.5 h-3.5" />
+                  <span>View source route</span>
+                </Link>
+              )}
+            </>
           )}
 
           {/* Metrics Grid */}
           <div className="mt-5 grid grid-cols-2 sm:grid-cols-6 gap-4">
             <div>
-              <p className="text-xs text-zinc-500">Distance</p>
-              <p className="font-mono-num text-xl font-bold text-zinc-950 mt-0.5">
-                {formatDistanceKm(activity.distance_meters)}
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Distance</p>
+              <p className="font-mono-num text-xl font-bold text-zinc-950 dark:text-zinc-50 mt-0.5">
+                {formatDistanceKm(activity.distance_meters, 2, userSettings.distance_unit)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-zinc-500">Moving Time</p>
-              <p className="font-mono-num text-xl font-bold text-zinc-950 mt-0.5">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Moving Time</p>
+              <p className="font-mono-num text-xl font-bold text-zinc-950 dark:text-zinc-50 mt-0.5">
                 {formatDuration(activity.moving_time_seconds)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-zinc-500">Elapsed Time</p>
-              <p className="font-mono-num text-xl font-bold text-zinc-950 mt-0.5">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Elapsed Time</p>
+              <p className="font-mono-num text-xl font-bold text-zinc-950 dark:text-zinc-50 mt-0.5">
                 {formatDuration(activity.duration_seconds)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 {activity.activity_type === 'cycling' ? 'Avg Speed' : 'Avg Pace'}
               </p>
-              <p className="font-mono-num text-xl font-bold text-zinc-950 mt-0.5">
+              <p className="font-mono-num text-xl font-bold text-zinc-950 dark:text-zinc-50 mt-0.5">
                 {formatPrimaryMetric(
                   activity.activity_type,
                   activity.average_pace,
-                  activity.average_speed
+                  activity.average_speed,
+                  userSettings.distance_unit,
+                  userSettings.pace_unit
                 )}
               </p>
             </div>
             <div>
-              <p className="text-xs text-zinc-500">Elevation</p>
-              <p className="font-mono-num text-xl font-bold text-zinc-950 mt-0.5">
-                {formatElevation(activity.elevation_gain)}
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Elevation</p>
+              <p className="font-mono-num text-xl font-bold text-zinc-950 dark:text-zinc-50 mt-0.5">
+                {formatElevation(activity.elevation_gain, userSettings.distance_unit)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-zinc-500">Calories</p>
-              <p className="font-mono-num text-xl font-bold text-zinc-950 mt-0.5 inline-flex items-center gap-1">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Calories</p>
+              <p className="font-mono-num text-xl font-bold text-zinc-950 dark:text-zinc-50 mt-0.5 inline-flex items-center gap-1">
                 <Flame className="w-4 h-4 text-[#FC4C02]" />
                 <span>{activity.calories}</span>
               </p>
@@ -379,12 +490,27 @@ export const ActivityDetailPage: React.FC = () => {
         </div>
 
         {/* Large Route Map */}
-        {routePoints.length >= 2 && (
-          <RouteMap points={routePoints} mode="detail" className="h-80 sm:h-96 w-full" />
+        {visiblePoints.length >= 2 && (
+          <div className="relative">
+            <RouteMap
+              points={visiblePoints}
+              mapType={userSettings.map_type}
+              mode="detail"
+              className="h-80 sm:h-96 w-full"
+            />
+            {homePrivacyApplied && (
+              <div className="px-4 py-2 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-100 dark:border-zinc-800 flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                <Shield className="w-3.5 h-3.5 text-[#FC4C02]" />
+                <span>
+                  Start and finish points are obscured to protect the athlete&apos;s home privacy zone.
+                </span>
+              </div>
+            )}
+          </div>
         )}
 
         {safePhoto && (
-          <div className="border-t border-zinc-100">
+          <div className="border-t border-zinc-100 dark:border-zinc-800">
             <img
               src={safePhoto}
               alt={activity.title}
@@ -395,14 +521,14 @@ export const ActivityDetailPage: React.FC = () => {
         )}
 
         {/* Social Bar */}
-        <div className="px-5 py-3 border-t border-zinc-100 flex items-center gap-4">
+        <div className="px-5 py-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center gap-4">
           <button
             type="button"
             onClick={() => void handleToggleKudo()}
             className={`min-h-[44px] px-4 rounded-xl inline-flex items-center gap-2 text-sm font-semibold transition-colors ${
               activity.has_kudoed
-                ? 'bg-orange-50 text-[#FC4C02]'
-                : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                ? 'bg-orange-50 dark:bg-orange-950/50 text-[#FC4C02]'
+                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700'
             }`}
           >
             <Heart
@@ -412,7 +538,7 @@ export const ActivityDetailPage: React.FC = () => {
             <span>Kudos</span>
           </button>
 
-          <div className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-600">
+          <div className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-600 dark:text-zinc-400">
             <MessageSquare className="w-4 h-4" />
             <span className="font-mono-num">{comments.length}</span>
             <span>Comments</span>
@@ -422,39 +548,45 @@ export const ActivityDetailPage: React.FC = () => {
 
       {/* Elevation & Splits Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-6 bg-white rounded-2xl border border-zinc-200 p-5">
-          <h2 className="text-sm font-bold text-zinc-950 mb-3">Elevation Profile</h2>
-          <ElevationProfileChart points={routePoints} />
+        <div className="lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5">
+          <h2 className="text-sm font-bold text-zinc-950 dark:text-zinc-50 mb-3">
+            Elevation Profile
+          </h2>
+          <ElevationProfileChart points={visiblePoints} />
         </div>
 
-        <div className="lg:col-span-6 bg-white rounded-2xl border border-zinc-200 p-5">
-          <h2 className="text-sm font-bold text-zinc-950 mb-3">Kilometer Splits</h2>
+        <div className="lg:col-span-6 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5">
+          <h2 className="text-sm font-bold text-zinc-950 dark:text-zinc-50 mb-3">
+            Kilometer Splits
+          </h2>
           {splits.length === 0 ? (
-            <div className="h-32 flex items-center justify-center rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-500">
+            <div className="h-32 flex items-center justify-center rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400">
               Complete at least 1.0 km with GPS points to view kilometer splits.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-zinc-200 text-zinc-500">
+                  <tr className="border-b border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
                     <th className="py-2 text-left font-medium">KM</th>
                     <th className="py-2 text-right font-medium">Split Time</th>
                     <th className="py-2 text-right font-medium">Pace</th>
                     <th className="py-2 text-right font-medium">Elev Δ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100 font-mono-num">
+                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 font-mono-num">
                   {splits.map((s) => (
                     <tr key={s.kilometer}>
-                      <td className="py-2 font-semibold text-zinc-950">{s.kilometer}</td>
-                      <td className="py-2 text-right text-zinc-700">
+                      <td className="py-2 font-semibold text-zinc-950 dark:text-zinc-100">
+                        {s.kilometer}
+                      </td>
+                      <td className="py-2 text-right text-zinc-700 dark:text-zinc-300">
                         {formatDuration(s.splitTimeSeconds)}
                       </td>
-                      <td className="py-2 text-right text-zinc-950 font-semibold">
-                        {formatPace(s.paceMinPerKm)}
+                      <td className="py-2 text-right text-zinc-950 dark:text-zinc-100 font-semibold">
+                        {formatPace(s.paceMinPerKm, userSettings.pace_unit)}
                       </td>
-                      <td className="py-2 text-right text-zinc-600">
+                      <td className="py-2 text-right text-zinc-600 dark:text-zinc-400">
                         {s.elevationDelta >= 0 ? `+${s.elevationDelta} m` : `${s.elevationDelta} m`}
                       </td>
                     </tr>
@@ -467,15 +599,20 @@ export const ActivityDetailPage: React.FC = () => {
       </div>
 
       {/* Comments Section */}
-      <section className="bg-white rounded-2xl border border-zinc-200 p-5 sm:p-6 space-y-4">
-        <h2 className="text-sm font-bold text-zinc-950">Comments</h2>
+      <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 space-y-4">
+        <h2 className="text-sm font-bold text-zinc-950 dark:text-zinc-50">Comments</h2>
 
         {comments.length === 0 ? (
-          <p className="text-xs text-zinc-500">No comments yet. Share encouragement or route notes.</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            No comments yet. Share encouragement or route notes.
+          </p>
         ) : (
           <div className="space-y-3">
             {comments.map((c) => (
-              <div key={c.id} className="flex items-start justify-between gap-3 py-2 border-b border-zinc-100 last:border-0">
+              <div
+                key={c.id}
+                className="flex items-start justify-between gap-3 py-2 border-b border-zinc-100 dark:border-zinc-800 last:border-0"
+              >
                 <div className="flex items-start gap-3">
                   <Avatar
                     src={c.author.avatar_url}
@@ -486,15 +623,17 @@ export const ActivityDetailPage: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <Link
                         to={`/athlete/${c.author.id}`}
-                        className="text-xs font-semibold text-zinc-950 hover:text-[#FC4C02]"
+                        className="text-xs font-semibold text-zinc-950 dark:text-zinc-100 hover:text-[#FC4C02]"
                       >
                         {c.author.full_name || c.author.username}
                       </Link>
-                      <span className="text-[11px] text-zinc-400">
+                      <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
                         {formatRelativeDate(c.created_at)}
                       </span>
                     </div>
-                    <p className="text-sm text-zinc-700 mt-0.5 break-words">{c.content}</p>
+                    <p className="text-sm text-zinc-700 dark:text-zinc-300 mt-0.5 break-words">
+                      {c.content}
+                    </p>
                   </div>
                 </div>
 
@@ -523,12 +662,12 @@ export const ActivityDetailPage: React.FC = () => {
             onChange={(e) => setCommentText(e.target.value)}
             placeholder="Write a comment..."
             maxLength={500}
-            className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-zinc-300 text-sm focus:outline-none focus:border-[#FC4C02]"
+            className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-sm text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-[#FC4C02]"
           />
           <button
             type="submit"
             disabled={!commentText.trim() || postingComment}
-            className="min-h-[44px] px-5 rounded-xl bg-zinc-950 text-white text-sm font-semibold hover:bg-zinc-800 disabled:opacity-40"
+            className="min-h-[44px] px-5 rounded-xl bg-zinc-950 dark:bg-[#FC4C02] text-white text-sm font-semibold hover:opacity-90 disabled:opacity-40"
           >
             {postingComment ? 'Posting...' : 'Post'}
           </button>

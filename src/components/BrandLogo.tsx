@@ -43,7 +43,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       <div className="flex flex-col leading-none">
         <span
           className={`font-display font-extrabold tracking-tight whitespace-nowrap ${textSize} ${
-            inverted ? 'text-white' : 'text-zinc-950'
+            inverted ? 'text-white' : 'text-zinc-950 dark:text-white'
           }`}
         >
           PULSERA
@@ -51,7 +51,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         {showTagline && (
           <span
             className={`text-[10px] font-semibold tracking-[0.18em] mt-0.5 whitespace-nowrap ${
-              inverted ? 'text-zinc-300' : 'text-zinc-500'
+              inverted ? 'text-zinc-300' : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
             MOVE. TRACK. CONNECT.

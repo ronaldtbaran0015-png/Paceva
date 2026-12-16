@@ -40,7 +40,7 @@ export const WeeklyVolumeChart: React.FC<WeeklyVolumeChartProps> = ({activities}
           const isToday = idx === dayOfWeek;
           return (
             <div key={days[idx]} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-              <span className="font-mono-num text-[10px] text-zinc-500 h-3.5">
+              <span className="font-mono-num text-[10px] text-zinc-500 dark:text-zinc-400 h-3.5">
                 {km > 0 ? km.toFixed(1) : ''}
               </span>
               <div className="w-full max-w-[28px] flex-1 flex items-end">
@@ -50,15 +50,15 @@ export const WeeklyVolumeChart: React.FC<WeeklyVolumeChartProps> = ({activities}
                     km > 0
                       ? isToday
                         ? 'bg-[#FC4C02]'
-                        : 'bg-zinc-900'
-                      : 'bg-zinc-200'
+                        : 'bg-zinc-900 dark:bg-zinc-200'
+                      : 'bg-zinc-200 dark:bg-zinc-800'
                   }`}
                   title={`${days[idx]}: ${km} km`}
                 />
               </div>
               <span
                 className={`text-[11px] font-medium ${
-                  isToday ? 'text-[#FC4C02] font-semibold' : 'text-zinc-500'
+                  isToday ? 'text-[#FC4C02] font-semibold' : 'text-zinc-500 dark:text-zinc-400'
                 }`}
               >
                 {days[idx]}
@@ -83,7 +83,7 @@ export const ElevationProfileChart: React.FC<ElevationProfileChartProps> = ({poi
 
   if (validPts.length < 3) {
     return (
-      <div className="h-32 flex items-center justify-center rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-500">
+      <div className="h-32 flex items-center justify-center rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400">
         Elevation profile unavailable for this route.
       </div>
     );
@@ -109,13 +109,13 @@ export const ElevationProfileChart: React.FC<ElevationProfileChartProps> = ({poi
 
   return (
     <div className="w-full">
-      <div className="flex items-center justify-between text-xs text-zinc-500 mb-2 font-mono-num">
+      <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 mb-2 font-mono-num">
         <span>Min {Math.round(minAlt)} m</span>
         <span>Peak {Math.round(maxAlt)} m</span>
       </div>
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-32 rounded-xl bg-zinc-50 border border-zinc-200 overflow-hidden"
+        className="w-full h-32 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 overflow-hidden"
         preserveAspectRatio="none"
         aria-label="Elevation profile chart"
       >
