@@ -74,6 +74,10 @@ VITE_SUPABASE_ANON_KEY="your-supabase-anon-or-publishable-key"`}
               </li>
               <li className="flex items-center gap-2">
                 <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>supabase/migrations/004_grants_and_permissions.sql</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <span>supabase/seed.sql</span>
               </li>
             </ul>

@@ -4,6 +4,7 @@ import {ArrowLeft, Loader2} from 'lucide-react';
 import {BrandLogo} from '../components/BrandLogo';
 import {useApp} from '../contexts/AppContext';
 import * as authService from '../services/supabase/auth';
+import {extractErrorMessage} from '../utils/format';
 
 export const LoginPage: React.FC = () => {
   const {signIn, isSupabaseConfigured, enterDemoMode} = useApp();
@@ -25,7 +26,7 @@ export const LoginPage: React.FC = () => {
       await signIn(email, password);
       navigate('/home');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign in failed.');
+      setError(extractErrorMessage(err, 'Sign in failed.'));
     } finally {
       setLoading(false);
     }
@@ -143,7 +144,7 @@ export const SignUpPage: React.FC = () => {
         navigate('/onboarding');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to create account.');
+      setError(extractErrorMessage(err, 'Unable to create account.'));
     } finally {
       setLoading(false);
     }
@@ -273,7 +274,7 @@ export const ForgotPasswordPage: React.FC = () => {
       await authService.sendPasswordResetEmail(email);
       setSent(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send reset email.');
+      setError(extractErrorMessage(err, 'Unable to send reset email.'));
     } finally {
       setLoading(false);
     }
@@ -351,7 +352,7 @@ export const ResetPasswordPage: React.FC = () => {
       showToast('success', 'Password updated.');
       navigate('/home');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update password.');
+      setError(extractErrorMessage(err, 'Unable to update password.'));
     } finally {
       setLoading(false);
     }

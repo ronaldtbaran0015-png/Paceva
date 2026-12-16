@@ -102,3 +102,40 @@ export function sanitizeImageUrl(url: string | null | undefined): string | null 
   }
   return null;
 }
+
+export function extractErrorMessage(err: unknown, fallback: string): string {
+  if (!err) return fallback;
+  if (err instanceof Error) return err.message || fallback;
+  if (typeof err === 'string') return err || fallback;
+
+  if (typeof err === 'object') {
+    const obj = err as {
+      code?: string;
+      message?: string;
+      details?: string;
+      hint?: string;
+      error_description?: string;
+    };
+
+    if (obj.code === '42P01' || obj.message?.includes('schema cache')) {
+      return 'Supabase tables are not created yet. Run the SQL files in supabase/migrations/ (001, 002, 003) and supabase/seed.sql in your Supabase SQL Editor.';
+    }
+    if (obj.code === '23505') {
+      if (obj.message?.includes('username')) {
+        return 'That username is already taken. Please choose a different username.';
+      }
+      return obj.message || 'This record already exists.';
+    }
+    if (obj.code === '42501') {
+      return `Permission denied by database policy (${obj.message ?? 'RLS'}). Ensure 002_rls_and_storage.sql was applied and you are signed in.`;
+    }
+
+    const msg = obj.message || obj.error_description;
+    if (msg) {
+      return obj.hint ? `${msg} (${obj.hint})` : msg;
+    }
+  }
+
+  return fallback;
+}
+

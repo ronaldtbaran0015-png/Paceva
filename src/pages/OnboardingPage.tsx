@@ -1,9 +1,11 @@
 import React, {useState} from 'react';
 import {useNavigate} from 'react-router-dom';
-import {Camera, Check, Loader2} from 'lucide-react';
+import {Camera, Check, Database, Loader2} from 'lucide-react';
 import {BrandLogo} from '../components/BrandLogo';
+import {SetupGuideModal} from '../components/SetupGuideModal';
 import {useApp} from '../contexts/AppContext';
 import {ActivityType} from '../types/database';
+import {extractErrorMessage} from '../utils/format';
 
 const SPORTS: Array<{value: ActivityType; label: string}> = [
   {value: 'running', label: 'Running'},
@@ -30,6 +32,7 @@ export const OnboardingPage: React.FC = () => {
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
 
   const toggleSport = (sport: ActivityType) => {
     setPreferred((prev) =>
@@ -51,15 +54,20 @@ export const OnboardingPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!fullName.trim() || !username.trim()) {
+    const cleanUsername = username.trim().toLowerCase();
+    if (!fullName.trim() || !cleanUsername) {
       setError('Name and username are required.');
+      return;
+    }
+    if (!/^[a-z0-9_]{3,24}$/.test(cleanUsername)) {
+      setError('Username must be 3-24 characters (letters, numbers, or underscores only).');
       return;
     }
     setSaving(true);
     try {
       await completeOnboarding({
         fullName,
-        username,
+        username: cleanUsername,
         location,
         bio,
         preferredActivities: preferred,
@@ -67,7 +75,7 @@ export const OnboardingPage: React.FC = () => {
       });
       navigate('/home');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save athlete profile.');
+      setError(extractErrorMessage(err, 'Unable to save athlete profile.'));
     } finally {
       setSaving(false);
     }
@@ -76,8 +84,16 @@ export const OnboardingPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#FAFAFA] py-10 px-4">
       <div className="max-w-xl mx-auto">
-        <div className="mb-6">
+        <div className="mb-6 flex items-center justify-between">
           <BrandLogo size="md" />
+          <button
+            type="button"
+            onClick={() => setSetupOpen(true)}
+            className="text-xs font-semibold text-zinc-600 hover:text-zinc-950 inline-flex items-center gap-1.5"
+          >
+            <Database className="w-3.5 h-3.5 text-[#FC4C02]" />
+            <span>SQL Setup Guide</span>
+          </button>
         </div>
         <div className="bg-white rounded-2xl border border-zinc-200 p-6 sm:p-8">
           <h1 className="font-display text-3xl font-bold text-zinc-950">
@@ -89,8 +105,17 @@ export const OnboardingPage: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-5">
             {error && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-800">
-                {error}
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-800 space-y-2">
+                <p>{error}</p>
+                {error.includes('supabase/migrations') && (
+                  <button
+                    type="button"
+                    onClick={() => setSetupOpen(true)}
+                    className="font-semibold underline text-red-900"
+                  >
+                    View SQL migration instructions
+                  </button>
+                )}
               </div>
             )}
 
@@ -211,6 +236,7 @@ export const OnboardingPage: React.FC = () => {
           </form>
         </div>
       </div>
+      <SetupGuideModal open={setupOpen} onClose={() => setSetupOpen(false)} />
     </div>
   );
 };

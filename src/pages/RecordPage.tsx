@@ -32,6 +32,7 @@ import {
   shouldAcceptGpsPoint,
 } from '../utils/geo';
 import {
+  extractErrorMessage,
   formatDistanceKm,
   formatDuration,
   formatElevation,
@@ -369,7 +370,7 @@ export const RecordPage: React.FC = () => {
       localStorage.removeItem(RECORDER_STORAGE_KEY);
       navigate(`/activity/${saved.id}`);
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Unable to save workout.');
+      showToast('error', extractErrorMessage(err, 'Unable to save workout.'));
     } finally {
       setSaving(false);
     }

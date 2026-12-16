@@ -16,6 +16,7 @@ import {Avatar} from '../components/Avatar';
 import {ActivityCard} from '../components/ActivityCard';
 import {ActivityWithDetails, Profile, UserAchievement} from '../types/database';
 import {
+  extractErrorMessage,
   formatDistanceKm,
   formatDurationHuman,
   formatElevation,
@@ -170,7 +171,7 @@ export const ProfilePage: React.FC = () => {
       setCoverFile(null);
       setEditOpen(false);
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Could not update profile.');
+      showToast('error', extractErrorMessage(err, 'Could not update profile.'));
     } finally {
       setSaving(false);
     }

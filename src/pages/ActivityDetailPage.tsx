@@ -18,6 +18,7 @@ import {ConfirmDialog} from '../components/ConfirmDialog';
 import {computeKilometerSplits} from '../utils/geo';
 import {
   activityTypeLabel,
+  extractErrorMessage,
   formatDistanceKm,
   formatDuration,
   formatElevation,
@@ -105,7 +106,7 @@ export const ActivityDetailPage: React.FC = () => {
       })
       .catch((err) => {
         if (!cancelled) {
-          showToast('error', err instanceof Error ? err.message : 'Unable to load activity.');
+          showToast('error', extractErrorMessage(err, 'Unable to load activity.'));
         }
       })
       .finally(() => {
@@ -145,7 +146,7 @@ export const ActivityDetailPage: React.FC = () => {
       );
       setCommentText('');
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Unable to add comment.');
+      showToast('error', extractErrorMessage(err, 'Unable to add comment.'));
     } finally {
       setPostingComment(false);
     }
@@ -165,7 +166,7 @@ export const ActivityDetailPage: React.FC = () => {
       );
       setEditing(false);
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Unable to save changes.');
+      showToast('error', extractErrorMessage(err, 'Unable to save changes.'));
     } finally {
       setSavingEdit(false);
     }
@@ -178,7 +179,7 @@ export const ActivityDetailPage: React.FC = () => {
       await removeActivity(activity.id);
       navigate('/home');
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Unable to delete activity.');
+      showToast('error', extractErrorMessage(err, 'Unable to delete activity.'));
       setDeleting(false);
     }
   };

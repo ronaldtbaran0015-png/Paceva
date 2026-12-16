@@ -20,7 +20,8 @@ Run the SQL files in the Supabase Dashboard SQL Editor (or via Supabase CLI) in 
 1. `supabase/migrations/001_initial_schema.sql` — Creates `profiles`, `activities`, `activity_points`, `follows`, `kudos`, `comments`, `challenges`, `challenge_participants`, `notifications`, `achievements`, `user_achievements`, constraints, and indexes.
 2. `supabase/migrations/002_rls_and_storage.sql` — Enables Row Level Security on all tables, configures `avatars`, `covers`, `activity-photos`, `achievements` Storage buckets + policies, and enables Realtime publication.
 3. `supabase/migrations/003_functions_and_triggers.sql` — Adds triggers for automatic challenge progress calculation, achievement unlocking, and social notifications, plus the `join_challenge_and_sync` RPC.
-4. `supabase/seed.sql` — Populates initial monthly/weekly challenges and achievement definitions.
+4. `supabase/migrations/004_grants_and_permissions.sql` — Grants explicit PostgreSQL schema, table, and RPC permissions to `anon` and `authenticated` roles.
+5. `supabase/seed.sql` — Populates initial monthly/weekly challenges and achievement definitions.
 
 ## 3. Supabase Authentication Settings
 

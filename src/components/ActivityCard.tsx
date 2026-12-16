@@ -6,6 +6,7 @@ import {Avatar} from './Avatar';
 import {RouteMap} from './RouteMap';
 import {
   activityTypeLabel,
+  extractErrorMessage,
   formatDistanceKm,
   formatDuration,
   formatElevation,
@@ -48,7 +49,7 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({activity}) => {
       await postComment(activity.id, commentText);
       setCommentText('');
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Unable to post comment.');
+      showToast('error', extractErrorMessage(err, 'Unable to post comment.'));
     } finally {
       setSubmittingComment(false);
     }

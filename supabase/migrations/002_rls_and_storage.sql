@@ -45,6 +45,20 @@ alter table public.notifications enable row level security;
 alter table public.achievements enable row level security;
 alter table public.user_achievements enable row level security;
 
+-- Grant base table & schema privileges (RLS policies still enforce row access)
+grant usage on schema public to anon, authenticated;
+grant select on public.challenges, public.achievements to anon, authenticated;
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.activities to authenticated;
+grant select, insert, delete on public.activity_points to authenticated;
+grant select, insert, delete on public.follows to authenticated;
+grant select, insert, delete on public.kudos to authenticated;
+grant select, insert, update, delete on public.comments to authenticated;
+grant select, insert, delete on public.challenge_participants to authenticated;
+grant select, update, delete on public.notifications to authenticated;
+grant select on public.user_achievements to authenticated;
+grant execute on function public.can_view_activity(uuid, text) to anon, authenticated;
+
 -- -----------------------------------------------------------------------------
 -- PROFILES POLICIES
 -- -----------------------------------------------------------------------------

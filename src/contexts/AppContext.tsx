@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import {Session, User} from '@supabase/supabase-js';
 import {isSupabaseConfigured, supabase} from '../services/supabase/client';
+import {extractErrorMessage} from '../utils/format';
 import * as authService from '../services/supabase/auth';
 import * as profileService from '../services/supabase/profiles';
 import * as activityService from '../services/supabase/activities';
@@ -216,7 +217,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
       setUserAchievements(myAch);
       setNotifications(notifList);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to sync data from Supabase.';
+      const msg = extractErrorMessage(err, 'Unable to sync data from Supabase.');
       showToast('error', msg);
     } finally {
       setLoadingActivities(false);
@@ -522,7 +523,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
               : a
           )
         );
-        showToast('error', err instanceof Error ? err.message : 'Could not update kudos.');
+        showToast('error', extractErrorMessage(err, 'Could not update kudos.'));
       }
     },
     [activities, authUser, isDemoMode, showToast]
@@ -634,7 +635,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         setFollowingIds((prev) =>
           isFollowing ? [...prev, targetUserId] : prev.filter((id) => id !== targetUserId)
         );
-        showToast('error', err instanceof Error ? err.message : 'Follow action failed.');
+        showToast('error', extractErrorMessage(err, 'Follow action failed.'));
       }
     },
     [authUser, followingIds, isDemoMode, showToast]
