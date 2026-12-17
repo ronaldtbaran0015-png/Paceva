@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -26,12 +26,11 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { PlaceAutocompleteInput } from '../components/PlaceAutocompleteInput';
 import { useApp } from '../contexts/AppContext';
 import { useLocation } from '../contexts/LocationContext';
+import { useRecording } from '../contexts/RecordingContext';
 import {
   ActivityType,
   ActivityVisibility,
-  RecordingStatus,
   RouteDifficulty,
-  RoutePoint,
   RouteRecord,
 } from '../types/database';
 import * as routeService from '../services/supabase/routes';
@@ -46,7 +45,6 @@ import {
   computeRouteDifficulty,
   estimateCalories,
   estimateDurationSeconds,
-  shouldAcceptGpsPoint,
 } from '../utils/geo';
 import {
   extractErrorMessage,
@@ -56,19 +54,6 @@ import {
   formatPace,
   formatSpeed,
 } from '../utils/format';
-
-const RECORDER_STORAGE_KEY = 'pulsera_active_recording_v2';
-
-interface PersistedRecording {
-  status: RecordingStatus;
-  activityType: ActivityType;
-  points: RoutePoint[];
-  distanceMeters: number;
-  movingSeconds: number;
-  elapsedSeconds: number;
-  startTimeIso: string | null;
-  routeId?: string | null;
-}
 
 const SPORTS: Array<{
   type: ActivityType;
@@ -93,29 +78,34 @@ export const RecordPage: React.FC = () => {
     detectCurrentLocation,
     setManualLocation,
   } = useLocation();
+  const {
+    status,
+    activityType,
+    setActivityType,
+    points,
+    distanceMeters,
+    elapsedSeconds,
+    movingSeconds,
+    totalDurationSeconds,
+    currentSpeedKmh,
+    accuracyMeters,
+    livePosition,
+    startTimeIso,
+    endTimeIso,
+    gpsError,
+    guidedRouteId,
+    setGuidedRouteId,
+    startRecording,
+    pauseRecording,
+    resumeRecording,
+    finishRecording,
+    discardRecording,
+  } = useRecording();
 
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const requestedRouteId = searchParams.get('routeId');
+  const requestedRouteId = searchParams.get('routeId') || guidedRouteId;
 
-  const [status, setStatus] = useState<RecordingStatus>('idle');
-  const [activityType, setActivityType] = useState<ActivityType>(
-    userSettings.preferred_activity || 'running'
-  );
-  const [points, setPoints] = useState<RoutePoint[]>([]);
-  const [distanceMeters, setDistanceMeters] = useState<number>(0);
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
-  const [movingSeconds, setMovingSeconds] = useState<number>(0);
-  const [currentSpeedKmh, setCurrentSpeedKmh] = useState<number>(0);
-  const [accuracyMeters, setAccuracyMeters] = useState<number | null>(null);
-  const [livePosition, setLivePosition] = useState<{
-    lat: number;
-    lng: number;
-    accuracy?: number | null;
-  } | null>(null);
-  const [startTimeIso, setStartTimeIso] = useState<string | null>(null);
-  const [endTimeIso, setEndTimeIso] = useState<string | null>(null);
-  const [gpsError, setGpsError] = useState<string>('');
   const [guidedRoute, setGuidedRoute] = useState<RouteRecord | null>(null);
 
   // Post-recording summary form state
@@ -131,29 +121,29 @@ export const RecordPage: React.FC = () => {
   const [saving, setSaving] = useState<boolean>(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState<boolean>(false);
 
-  const watchIdRef = useRef<number | null>(null);
-  const pointsRef = useRef<RoutePoint[]>([]);
-  const statusRef = useRef<RecordingStatus>(status);
-  const activityTypeRef = useRef<ActivityType>(activityType);
-
-  pointsRef.current = points;
-  statusRef.current = status;
-  activityTypeRef.current = activityType;
-
-  // Sync default sport & visibility when idle and user settings finish loading
+  // Request location automatically when opening Record if not yet detected
   useEffect(() => {
-    if (status === 'idle' && !requestedRouteId) {
-      setActivityType(userSettings.preferred_activity);
+    if (status === 'idle' && !currentCoords) {
+      void detectCurrentLocation({ preserveManualOverride: true });
+    }
+  }, [currentCoords, detectCurrentLocation, status]);
+
+  // Sync default visibility when idle and user settings finish loading
+  useEffect(() => {
+    if (status === 'idle') {
       setVisibility(userSettings.default_activity_visibility);
     }
-  }, [
-    requestedRouteId,
-    status,
-    userSettings.default_activity_visibility,
-    userSettings.preferred_activity,
-  ]);
+  }, [status, userSettings.default_activity_visibility]);
 
-  // Load selected route overlay if ?routeId= is provided
+  // Keep guidedRouteId synced with query param
+  useEffect(() => {
+    const paramId = searchParams.get('routeId');
+    if (paramId) {
+      setGuidedRouteId(paramId);
+    }
+  }, [searchParams, setGuidedRouteId]);
+
+  // Load selected route overlay if routeId is provided
   useEffect(() => {
     if (!requestedRouteId) {
       setGuidedRoute(null);
@@ -212,18 +202,18 @@ export const RecordPage: React.FC = () => {
             popularity_score: 0,
             created_at: activity.created_at,
           });
-          setActivityType(activity.activity_type);
+          if (status === 'idle') setActivityType(activity.activity_type);
         } else if (requestedRouteId.startsWith('gmp-')) {
           const cached = getCachedDiscoveredRoute(requestedRouteId);
           if (!cancelled && cached) {
             setGuidedRoute(cached);
-            setActivityType(cached.activity_type);
+            if (status === 'idle') setActivityType(cached.activity_type);
           }
         } else {
           const route = await routeService.fetchRouteById(requestedRouteId);
           if (!cancelled && route) {
             setGuidedRoute(route);
-            setActivityType(route.activity_type);
+            if (status === 'idle') setActivityType(route.activity_type);
           }
         }
       } catch {
@@ -235,207 +225,16 @@ export const RecordPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [profile?.id, requestedRouteId]);
+  }, [profile?.id, requestedRouteId, setActivityType, status]);
 
-  // Restore active/paused session from localStorage or request initial GPS fix
+  // Revoke photo object URL cleanly on unmount or replacement
   useEffect(() => {
-    let restored = false;
-    try {
-      const raw = localStorage.getItem(RECORDER_STORAGE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw) as PersistedRecording;
-        if (saved.status === 'recording' || saved.status === 'paused') {
-          restored = true;
-          setActivityType(saved.activityType);
-          setPoints(saved.points);
-          setDistanceMeters(saved.distanceMeters);
-          setMovingSeconds(saved.movingSeconds);
-          setElapsedSeconds(saved.elapsedSeconds);
-          setStartTimeIso(saved.startTimeIso);
-          if (saved.points.length > 0) {
-            const last = saved.points[saved.points.length - 1];
-            setLivePosition({ lat: last.lat, lng: last.lng, accuracy: last.accuracy });
-          }
-          setStatus('paused');
-          showToast('info', 'Restored your active session (paused).');
-        }
+    return () => {
+      if (photoPreview) {
+        URL.revokeObjectURL(photoPreview);
       }
-    } catch {
-      localStorage.removeItem(RECORDER_STORAGE_KEY);
-    }
-
-    if (!restored && !currentCoords) {
-      void detectCurrentLocation();
-    }
-  }, [currentCoords, detectCurrentLocation, showToast]);
-
-  // Keep livePosition synced with currentCoords when idle
-  useEffect(() => {
-    if (status === 'idle' && currentCoords) {
-      setLivePosition((prev) => prev ?? { lat: currentCoords.lat, lng: currentCoords.lng });
-    }
-  }, [currentCoords, status]);
-
-  // Persist active/paused state locally
-  useEffect(() => {
-    if (status === 'recording' || status === 'paused') {
-      const payload: PersistedRecording = {
-        status,
-        activityType,
-        points,
-        distanceMeters,
-        movingSeconds,
-        elapsedSeconds,
-        startTimeIso,
-        routeId: guidedRoute?.id ?? null,
-      };
-      localStorage.setItem(RECORDER_STORAGE_KEY, JSON.stringify(payload));
-    } else if (status === 'idle') {
-      localStorage.removeItem(RECORDER_STORAGE_KEY);
-    }
-  }, [
-    status,
-    activityType,
-    points,
-    distanceMeters,
-    movingSeconds,
-    elapsedSeconds,
-    startTimeIso,
-    guidedRoute?.id,
-  ]);
-
-  // Elapsed & Moving timer while recording
-  useEffect(() => {
-    if (status !== 'recording') return;
-    const interval = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-      setMovingSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [status]);
-
-  const stopGpsWatch = useCallback(() => {
-    if (watchIdRef.current !== null && 'geolocation' in navigator) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => stopGpsWatch();
-  }, [stopGpsWatch]);
-
-  const startGpsWatch = useCallback(() => {
-    if (!('geolocation' in navigator)) {
-      setStatus('error');
-      setGpsError(
-        'Geolocation is not supported by this browser. Try on a mobile browser with GPS enabled.'
-      );
-      return;
-    }
-
-    stopGpsWatch();
-    setGpsError('');
-
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      (position) => {
-        const { latitude, longitude, altitude, accuracy, speed } = position.coords;
-        const tsIso = new Date(position.timestamp || Date.now()).toISOString();
-
-        setAccuracyMeters(accuracy ? Math.round(accuracy) : null);
-        setLivePosition({ lat: latitude, lng: longitude, accuracy });
-
-        if (statusRef.current === 'requesting_permission') {
-          setStatus('recording');
-          setStartTimeIso((prev) => prev ?? tsIso);
-        }
-
-        if (statusRef.current !== 'recording' && statusRef.current !== 'requesting_permission') {
-          return;
-        }
-
-        const prevPts = pointsRef.current;
-        const lastPt = prevPts.length > 0 ? prevPts[prevPts.length - 1] : null;
-        const check = shouldAcceptGpsPoint(
-          lastPt,
-          latitude,
-          longitude,
-          accuracy,
-          position.timestamp || Date.now(),
-          activityTypeRef.current
-        );
-
-        if (check.accept) {
-          const nextPt: RoutePoint = {
-            lat: latitude,
-            lng: longitude,
-            alt: altitude,
-            accuracy,
-            timestamp: tsIso,
-          };
-          setPoints((prev) => [...prev, nextPt]);
-          if (check.distanceDelta > 0) {
-            setDistanceMeters((prev) => prev + check.distanceDelta);
-            if (speed !== null && Number.isFinite(speed) && speed >= 0) {
-              setCurrentSpeedKmh(speed * 3.6);
-            } else if (lastPt) {
-              const dt = Math.max(
-                (new Date(tsIso).getTime() - new Date(lastPt.timestamp).getTime()) / 1000,
-                1
-              );
-              setCurrentSpeedKmh((check.distanceDelta / dt) * 3.6);
-            }
-          }
-        }
-      },
-      (err) => {
-        stopGpsWatch();
-        setStatus('error');
-        if (err.code === err.PERMISSION_DENIED) {
-          setGpsError(
-            'Location permission was denied. Enable location access in your browser settings to record real GPS routes.'
-          );
-        } else if (err.code === err.POSITION_UNAVAILABLE) {
-          setGpsError('GPS position is currently unavailable on this device.');
-        } else if (err.code === err.TIMEOUT) {
-          setGpsError(
-            'Timed out waiting for a GPS fix. Move outdoors or near a window and retry.'
-          );
-        } else {
-          setGpsError(err.message || 'Unable to access GPS location.');
-        }
-      },
-      {
-        enableHighAccuracy: true,
-        maximumAge: 1000,
-        timeout: 15000,
-      }
-    );
-  }, [stopGpsWatch]);
-
-  const handleStart = () => {
-    setPoints([]);
-    setDistanceMeters(0);
-    setElapsedSeconds(0);
-    setMovingSeconds(0);
-    setCurrentSpeedKmh(0);
-    setStartTimeIso(new Date().toISOString());
-    setEndTimeIso(null);
-    setStatus('requesting_permission');
-    startGpsWatch();
-  };
-
-  const handlePause = () => {
-    setStatus('paused');
-    setCurrentSpeedKmh(0);
-  };
-
-  const handleResume = () => {
-    setStatus('recording');
-    if (watchIdRef.current === null) {
-      startGpsWatch();
-    }
-  };
+    };
+  }, [photoPreview]);
 
   const defaultWorkoutTitle = (sport: ActivityType) => {
     const hour = new Date().getHours();
@@ -458,25 +257,17 @@ export const RecordPage: React.FC = () => {
   const currentPace = currentSpeedKmh > 0.5 ? 60 / currentSpeedKmh : 0;
 
   const handleFinish = () => {
-    stopGpsWatch();
-    setEndTimeIso(new Date().toISOString());
     setTitle(defaultWorkoutTitle(activityType));
     setRouteDifficulty(computeRouteDifficulty(distanceMeters, elevationGain, activityType));
-    setStatus('completed');
-    localStorage.removeItem(RECORDER_STORAGE_KEY);
+    finishRecording();
   };
 
   const handleDiscard = () => {
-    stopGpsWatch();
-    localStorage.removeItem(RECORDER_STORAGE_KEY);
-    setStatus('idle');
-    setPoints([]);
-    setDistanceMeters(0);
-    setElapsedSeconds(0);
-    setMovingSeconds(0);
-    setCurrentSpeedKmh(0);
-    setAccuracyMeters(null);
-    setGpsError('');
+    discardRecording();
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    setTitle('');
+    setDescription('');
     setConfirmDiscardOpen(false);
   };
 
@@ -507,7 +298,7 @@ export const RecordPage: React.FC = () => {
         description: description.trim(),
         activityType,
         distanceMeters: Math.round(distanceMeters),
-        durationSeconds: elapsedSeconds,
+        durationSeconds: totalDurationSeconds || elapsedSeconds,
         movingTimeSeconds: movingSeconds,
         averagePace: Number(avgPace.toFixed(2)),
         averageSpeed: Number(avgSpeed.toFixed(2)),
@@ -529,7 +320,9 @@ export const RecordPage: React.FC = () => {
         routeDifficulty,
       });
 
-      localStorage.removeItem(RECORDER_STORAGE_KEY);
+      discardRecording();
+      setPhotoFile(null);
+      setPhotoPreview(null);
       navigate(`/activity/${saved.id}`);
     } catch (err) {
       showToast('error', extractErrorMessage(err, 'Unable to save workout.'));
@@ -849,6 +642,7 @@ export const RecordPage: React.FC = () => {
             type="button"
             onClick={() => {
               setGuidedRoute(null);
+              setGuidedRouteId(null);
               searchParams.delete('routeId');
               setSearchParams(searchParams, { replace: true });
             }}
@@ -860,8 +654,8 @@ export const RecordPage: React.FC = () => {
         </div>
       )}
 
-      {/* Live Map Viewport */}
-      <div className="relative flex-1 min-h-[280px] sm:min-h-[380px] bg-zinc-100 dark:bg-zinc-900">
+      {/* Live Map Viewport — guaranteed explicit height on mobile & desktop */}
+      <div className="relative w-full h-[340px] sm:h-[420px] lg:flex-1 lg:min-h-[420px] bg-zinc-100 dark:bg-zinc-900">
         {mapCenter ? (
           <RouteMap
             points={points}
@@ -870,7 +664,7 @@ export const RecordPage: React.FC = () => {
             centerCoords={mapCenter}
             mapType={userSettings.map_type}
             mode="live"
-            className="absolute inset-0 w-full h-full"
+            className="w-full h-full min-h-[340px]"
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center p-6">
@@ -914,30 +708,34 @@ export const RecordPage: React.FC = () => {
           </div>
         )}
 
-        {status === 'error' && gpsError && mapCenter && (
+        {(status === 'error' || gpsError) && mapCenter && (
           <div className="absolute inset-x-4 top-4 z-10 max-w-xl mx-auto bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md rounded-2xl border border-red-200 dark:border-red-900 shadow-lg p-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
               <div className="flex-1 text-xs sm:text-sm text-zinc-700 dark:text-zinc-300">
-                <p className="font-bold text-zinc-950 dark:text-zinc-50">GPS Unavailable</p>
+                <p className="font-bold text-zinc-950 dark:text-zinc-50">
+                  {status === 'recording' ? 'GPS Signal Notice' : 'GPS Unavailable'}
+                </p>
                 <p className="mt-1 leading-relaxed">{gpsError}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={handleStart}
-                    className="min-h-[38px] px-3.5 rounded-xl bg-zinc-950 dark:bg-[#FC4C02] text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Retry GPS</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/explore')}
-                    className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-semibold"
-                  >
-                    Explore Nearby Routes
-                  </button>
-                </div>
+                {status !== 'recording' && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={startRecording}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-zinc-950 dark:bg-[#FC4C02] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Retry GPS</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/explore')}
+                      className="min-h-[38px] px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-semibold"
+                    >
+                      Explore Nearby Routes
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -986,7 +784,7 @@ export const RecordPage: React.FC = () => {
           {(status === 'idle' || status === 'error') && (
             <button
               type="button"
-              onClick={handleStart}
+              onClick={startRecording}
               className="w-full sm:w-auto min-w-[200px] min-h-[52px] px-8 rounded-2xl bg-[#FC4C02] text-white text-base font-bold hover:bg-[#E04402] transition-transform active:scale-[0.98] inline-flex items-center justify-center gap-2.5 shadow-sm"
             >
               <Play className="w-5 h-5 fill-white" />
@@ -998,9 +796,10 @@ export const RecordPage: React.FC = () => {
             <button
               type="button"
               onClick={handleDiscard}
-              className="min-h-[52px] px-6 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 text-sm font-semibold"
+              className="min-h-[52px] px-6 rounded-2xl bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-100 text-sm font-semibold inline-flex items-center gap-2"
             >
-              Cancel GPS Request
+              <Loader2 className="w-4 h-4 animate-spin text-[#FC4C02]" />
+              <span>Cancel GPS Request</span>
             </button>
           )}
 
@@ -1008,7 +807,7 @@ export const RecordPage: React.FC = () => {
             <>
               <button
                 type="button"
-                onClick={handlePause}
+                onClick={pauseRecording}
                 className="flex-1 min-h-[52px] px-6 rounded-2xl bg-zinc-950 dark:bg-zinc-800 text-white text-sm font-bold hover:bg-zinc-800 inline-flex items-center justify-center gap-2"
               >
                 <Pause className="w-5 h-5" />
@@ -1029,7 +828,7 @@ export const RecordPage: React.FC = () => {
             <>
               <button
                 type="button"
-                onClick={handleResume}
+                onClick={resumeRecording}
                 className="flex-1 min-h-[52px] px-5 rounded-2xl bg-[#FC4C02] text-white text-sm font-bold hover:bg-[#E04402] inline-flex items-center justify-center gap-2"
               >
                 <Play className="w-5 h-5 fill-white" />

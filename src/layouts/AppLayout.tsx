@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Bell,
@@ -10,22 +10,39 @@ import {
   Settings,
   AlertCircle,
   Loader2,
+  Pause,
+  Play,
+  Radio,
+  ArrowRight,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { Avatar } from '../components/Avatar';
 import { TopSearchBars } from '../components/TopSearchBars';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useApp } from '../contexts/AppContext';
+import { useRecording } from '../contexts/RecordingContext';
+import { formatDistanceKm, formatDuration } from '../utils/format';
 
 export const AppLayout: React.FC = () => {
   const {
     profile,
+    userSettings,
     unreadCount,
     incomingFollowRequests,
     reactivateAccountAction,
     showToast,
   } = useApp();
+  const {
+    status: recordingStatus,
+    elapsedSeconds,
+    distanceMeters,
+    isActiveWorkout,
+    pauseRecording,
+    resumeRecording,
+  } = useRecording();
   const location = useLocation();
   const [reactivating, setReactivating] = useState(false);
+  const prevPathRef = useRef<string>(location.pathname);
 
   const navItems = [
     { to: '/home', label: 'Home', icon: Home },
@@ -41,6 +58,20 @@ export const AppLayout: React.FC = () => {
     location.pathname === '/explore' ||
     location.pathname === '/challenges';
   const totalNotifBadge = unreadCount + incomingFollowRequests.length;
+
+  // Warn / notify user immediately when navigating away from Record while a workout is active
+  useEffect(() => {
+    const prevPath = prevPathRef.current;
+    prevPathRef.current = location.pathname;
+    if (prevPath === '/record' && location.pathname !== '/record' && isActiveWorkout) {
+      showToast(
+        'info',
+        recordingStatus === 'paused'
+          ? 'Workout is paused in the background. Tap the live banner to return.'
+          : 'Run timer & GPS are still active in the background! Tap Return to Run anytime.'
+      );
+    }
+  }, [isActiveWorkout, location.pathname, recordingStatus, showToast]);
 
   const handleReactivate = async () => {
     setReactivating(true);
@@ -80,7 +111,12 @@ export const AppLayout: React.FC = () => {
                   }
                 >
                   <Icon className="w-5 h-5 shrink-0" />
-                  <span>Record Activity</span>
+                  <span className="flex-1">Record Activity</span>
+                  {isActiveWorkout && (
+                    <span className="font-mono-num text-[11px] font-bold bg-white/20 px-1.5 py-0.5 rounded-md">
+                      {formatDuration(elapsedSeconds)}
+                    </span>
+                  )}
                 </NavLink>
               );
             }
@@ -138,8 +174,9 @@ export const AppLayout: React.FC = () => {
           </NavLink>
         </nav>
 
-        {/* Bottom Profile Box */}
-        <div className="p-4 border-t border-zinc-100 dark:border-zinc-800 space-y-3">
+        {/* Bottom Profile & Install App Box */}
+        <div className="p-4 border-t border-zinc-100 dark:border-zinc-800 space-y-2.5">
+          <PWAInstallButton variant="sidebar" />
           {profile && (
             <Link
               to="/profile"
@@ -170,6 +207,7 @@ export const AppLayout: React.FC = () => {
         </Link>
 
         <div className="flex items-center gap-1">
+          <PWAInstallButton variant="compact" />
           <Link
             to="/settings"
             className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
@@ -225,10 +263,69 @@ export const AppLayout: React.FC = () => {
           </div>
         )}
 
+        {/* Active Background Workout Banner — shown on all non-Record screens */}
+        {isActiveWorkout && !isRecordRoute && (
+          <div
+            role="status"
+            className="bg-zinc-950 dark:bg-zinc-900 text-white border-b border-zinc-800 px-4 sm:px-6 py-2.5"
+          >
+            <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Radio className="w-4 h-4 text-[#FC4C02] shrink-0" />
+                <span className="text-xs font-semibold truncate">
+                  {recordingStatus === 'paused'
+                    ? 'Workout Paused'
+                    : recordingStatus === 'requesting_permission'
+                    ? 'Acquiring GPS'
+                    : 'Workout Recording'}
+                </span>
+                <span className="text-zinc-500">·</span>
+                <span className="font-mono-num text-xs font-bold text-[#FC4C02]">
+                  {formatDuration(elapsedSeconds)}
+                </span>
+                <span className="text-zinc-500">·</span>
+                <span className="font-mono-num text-xs text-zinc-200">
+                  {formatDistanceKm(distanceMeters, 2, userSettings.distance_unit)}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {recordingStatus === 'recording' && (
+                  <button
+                    type="button"
+                    onClick={pauseRecording}
+                    className="min-h-[34px] px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <Pause className="w-3.5 h-3.5" />
+                    <span>Pause</span>
+                  </button>
+                )}
+                {recordingStatus === 'paused' && (
+                  <button
+                    type="button"
+                    onClick={resumeRecording}
+                    className="min-h-[34px] px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-white" />
+                    <span>Resume</span>
+                  </button>
+                )}
+                <Link
+                  to="/record"
+                  className="min-h-[34px] px-3.5 rounded-lg bg-[#FC4C02] hover:bg-[#E04402] text-white text-xs font-semibold inline-flex items-center gap-1"
+                >
+                  <span>Return to Run</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div
           className={
             isRecordRoute || location.pathname === '/explore'
-              ? 'w-full flex-1'
+              ? 'w-full flex-1 flex flex-col'
               : 'max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-8 flex-1'
           }
         >
@@ -264,7 +361,7 @@ export const AppLayout: React.FC = () => {
                         <Icon className="w-6 h-6" />
                       </span>
                       <span className="text-[10px] font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5 whitespace-nowrap">
-                        {item.label}
+                        {isActiveWorkout ? formatDuration(elapsedSeconds) : item.label}
                       </span>
                     </>
                   )}

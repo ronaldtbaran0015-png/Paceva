@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Compass, Database, MapPin, Trophy, Activity } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { SetupGuideModal } from '../components/SetupGuideModal';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useApp } from '../contexts/AppContext';
 
 export const WelcomePage: React.FC = () => {
@@ -43,7 +44,8 @@ export const WelcomePage: React.FC = () => {
             )}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <PWAInstallButton variant="compact" />
             {isSupabaseConfigured ? (
               <Link
                 to="/signup"

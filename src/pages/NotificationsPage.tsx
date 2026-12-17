@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Award,
   Bell,
   Check,
   CheckCheck,
+  ChevronLeft,
   Heart,
   MessageSquare,
   Trophy,
@@ -18,6 +19,7 @@ import { NotificationWithSender } from '../types/database';
 import { formatRelativeDate } from '../utils/format';
 
 export const NotificationsPage: React.FC = () => {
+  const navigate = useNavigate();
   const {
     notifications,
     unreadCount,
@@ -87,13 +89,23 @@ export const NotificationsPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-zinc-950 dark:text-white">
-            Notifications
-          </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Live updates for follow requests, kudos, comments, challenges, and achievements
-          </p>
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/home'))}
+            aria-label="Go back"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors shrink-0"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-zinc-950 dark:text-white leading-none">
+              Notifications
+            </h1>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+              Live updates for follow requests, kudos, comments, challenges, and achievements
+            </p>
+          </div>
         </div>
 
         {unreadCount > 0 && (

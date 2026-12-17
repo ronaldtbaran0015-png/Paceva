@@ -20,6 +20,7 @@ import {
 import { useApp } from '../contexts/AppContext';
 import { Avatar } from '../components/Avatar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import {
   ActivityType,
   ActivityVisibility,
@@ -581,6 +582,9 @@ export const SettingsPage: React.FC = () => {
               </div>
             </section>
           </div>
+
+          {/* Install App to Home Screen Card */}
+          <PWAInstallButton variant="card" />
 
           {/* Session Card Action */}
           <button

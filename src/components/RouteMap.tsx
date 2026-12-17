@@ -212,11 +212,20 @@ const MapOverlays: React.FC<OverlayProps> = ({
       map.setZoom(15);
     }
 
-    if (mode === 'live' && livePosition && isValidCoordinate(livePosition.lat, livePosition.lng)) {
-      if (livePosition.accuracy && livePosition.accuracy < 180) {
+    const activeLiveCoords =
+      mode === 'live'
+        ? livePosition && isValidCoordinate(livePosition.lat, livePosition.lng)
+          ? livePosition
+          : centerCoords && isValidCoordinate(centerCoords.lat, centerCoords.lng)
+          ? { lat: centerCoords.lat, lng: centerCoords.lng, accuracy: null }
+          : null
+        : null;
+
+    if (activeLiveCoords) {
+      if (activeLiveCoords.accuracy && activeLiveCoords.accuracy < 180) {
         circleRef.current = new mapsLib.Circle({
-          center: { lat: livePosition.lat, lng: livePosition.lng },
-          radius: livePosition.accuracy,
+          center: { lat: activeLiveCoords.lat, lng: activeLiveCoords.lng },
+          radius: activeLiveCoords.accuracy,
           strokeColor: '#FC4C02',
           strokeOpacity: 0.55,
           strokeWeight: 1,
@@ -225,7 +234,7 @@ const MapOverlays: React.FC<OverlayProps> = ({
           map,
         });
       }
-      map.panTo({ lat: livePosition.lat, lng: livePosition.lng });
+      map.panTo({ lat: activeLiveCoords.lat, lng: activeLiveCoords.lng });
       if ((map.getZoom() ?? 0) < 15) {
         map.setZoom(16);
       }
@@ -294,6 +303,15 @@ const MapOverlays: React.FC<OverlayProps> = ({
   const startPoint = validPoints[0];
   const endPoint = validPoints.length > 1 ? validPoints[validPoints.length - 1] : null;
 
+  const activeLiveMarker =
+    mode === 'live'
+      ? livePosition && isValidCoordinate(livePosition.lat, livePosition.lng)
+        ? { lat: livePosition.lat, lng: livePosition.lng }
+        : centerCoords && isValidCoordinate(centerCoords.lat, centerCoords.lng)
+        ? centerCoords
+        : null
+      : null;
+
   return (
     <>
       {startPoint && (
@@ -306,9 +324,9 @@ const MapOverlays: React.FC<OverlayProps> = ({
           <Pin background="#18181B" borderColor="#FFFFFF" glyphColor="#FFFFFF" scale={0.78} />
         </AdvancedMarker>
       )}
-      {mode === 'live' && livePosition && isValidCoordinate(livePosition.lat, livePosition.lng) && (
+      {activeLiveMarker && (
         <AdvancedMarker
-          position={{ lat: livePosition.lat, lng: livePosition.lng }}
+          position={activeLiveMarker}
           title="Current GPS position"
           zIndex={40}
         >
@@ -389,10 +407,12 @@ export const RouteMap: React.FC<RouteMapProps> = ({
   }
 
   const isThumb = mode === 'thumbnail';
+  const hasExplicitPosition = /\b(absolute|fixed)\b/.test(className);
+  const positionClass = hasExplicitPosition ? '' : 'relative';
 
   return (
     <div
-      className={`relative bg-zinc-100 dark:bg-zinc-900 overflow-hidden ${className}`}
+      className={`${positionClass} bg-zinc-100 dark:bg-zinc-900 overflow-hidden ${className}`}
       aria-label="Google Route Map"
     >
       <GoogleMap
@@ -407,6 +427,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
         fullscreenControl={!isThumb}
         gestureHandling={isThumb ? 'none' : 'greedy'}
         internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+        style={{ width: '100%', height: '100%' }}
         className="w-full h-full"
       >
         <MapOverlays

@@ -4,8 +4,10 @@ import { AlertTriangle, X } from 'lucide-react';
 import { MapsProvider, useMapsStatus } from './components/MapsProvider';
 import { LocationProvider } from './contexts/LocationContext';
 import { AppProvider, useApp } from './contexts/AppContext';
+import { RecordingProvider } from './contexts/RecordingContext';
 import { AppLayout } from './layouts/AppLayout';
 import { ToastContainer } from './components/Toast';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { WelcomePage } from './pages/WelcomePage';
 import {
   ForgotPasswordPage,
@@ -121,36 +123,39 @@ export default function App() {
     <MapsProvider>
       <LocationProvider>
         <AppProvider>
-          <BrowserRouter>
-            <QuotaExceededBanner />
-            <ToastContainer />
-            <Routes>
-              <Route path="/" element={<PublicOnlyHomeRedirect />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/signup" element={<SignUpPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/reset-password" element={<ResetPasswordPage />} />
-              <Route path="/onboarding" element={<OnboardingRoute />} />
+          <RecordingProvider>
+            <BrowserRouter>
+              <QuotaExceededBanner />
+              <ToastContainer />
+              <OfflineIndicator />
+              <Routes>
+                <Route path="/" element={<PublicOnlyHomeRedirect />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/signup" element={<SignUpPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/onboarding" element={<OnboardingRoute />} />
 
-              <Route element={<ProtectedRoute />}>
-                <Route element={<AppLayout />}>
-                  <Route path="/home" element={<HomePage />} />
-                  <Route path="/explore" element={<ExplorePage />} />
-                  <Route path="/record" element={<RecordPage />} />
-                  <Route path="/challenges" element={<ChallengesPage />} />
-                  <Route path="/profile" element={<ProfilePage />} />
-                  <Route path="/profile/:id" element={<ProfilePage />} />
-                  <Route path="/athlete/:id" element={<ProfilePage />} />
-                  <Route path="/activity/:id" element={<ActivityDetailPage />} />
-                  <Route path="/route/:id" element={<RouteDetailPage />} />
-                  <Route path="/notifications" element={<NotificationsPage />} />
-                  <Route path="/settings" element={<SettingsPage />} />
+                <Route element={<ProtectedRoute />}>
+                  <Route element={<AppLayout />}>
+                    <Route path="/home" element={<HomePage />} />
+                    <Route path="/explore" element={<ExplorePage />} />
+                    <Route path="/record" element={<RecordPage />} />
+                    <Route path="/challenges" element={<ChallengesPage />} />
+                    <Route path="/profile" element={<ProfilePage />} />
+                    <Route path="/profile/:id" element={<ProfilePage />} />
+                    <Route path="/athlete/:id" element={<ProfilePage />} />
+                    <Route path="/activity/:id" element={<ActivityDetailPage />} />
+                    <Route path="/route/:id" element={<RouteDetailPage />} />
+                    <Route path="/notifications" element={<NotificationsPage />} />
+                    <Route path="/settings" element={<SettingsPage />} />
+                  </Route>
                 </Route>
-              </Route>
 
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </BrowserRouter>
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </BrowserRouter>
+          </RecordingProvider>
         </AppProvider>
       </LocationProvider>
     </MapsProvider>
